@@ -18,7 +18,7 @@ export function correctionUrl(p = null) {
 export const CORRECTIONS_URL = correctionUrl();
 const corrLink = (p = null, text = 'Report a correction') =>
   `<a href="${esc(correctionUrl(p))}" target="_blank" rel="noopener">${text}<span class="sr-only"> (opens a GitHub issue in a new tab)</span></a>`;
-export const AFFILIATE_LINE = 'Some store links may earn us a commission in future. Rankings are pure maths and are never paid for.';
+export const AFFILIATE_LINE = 'Some Amazon.in links on this site are affiliate links. As an Amazon Associate I earn from qualifying purchases. Rankings are pure maths and are never paid for.';
 
 const FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Inter:wght@400..700&display=swap';
@@ -897,10 +897,11 @@ export function disclosurePage() {
 <article class="prose wrap">
   <p class="kicker">Money, plainly</p>
   <h1 class="page-title">Affiliate &amp; sponsorship disclosure</h1>
-  <p class="lede">Short version: store links may earn us a commission in future. Rankings are pure maths and are never paid for.</p>
+  <p class="lede">Short version: some Amazon.in links are affiliate links. As an Amazon Associate I earn from qualifying purchases. Rankings are pure maths and are never paid for.</p>
   <h2>Affiliate links</h2>
-  <p>Some “View on store” links on ProteinOrNot.in may, in future, be affiliate links. If you buy through one, the store may pay us a small commission. You do not pay anything extra. As of today, no affiliate links are live on this site; all store links are plain links.</p>
-  <p>When affiliate links go live, this page will say so and list the stores involved. Store links are already marked <code>rel="sponsored"</code> for search engines.</p>
+  <p>Some “View on Amazon.in” links on ProteinOrNot.in are Amazon affiliate links. If you buy through one, Amazon may pay us a small commission. You do not pay anything extra. Links to brand websites and other stores are plain links.</p>
+  <p>As an Amazon Associate I earn from qualifying purchases.</p>
+  <p>Store links are marked <code>rel="nofollow sponsored noopener"</code> for search engines.</p>
   <h2>Rankings are never paid</h2>
   <p>Every ranking is sorted only by two numbers worked out from the label and the price seen: protein per 100 kcal and ₹ per 10 g protein. No brand or store can pay to be included, to move up, or to be removed. A commission, if any, never changes a product's position. See <a href="/method/">how we calculate</a>.</p>
   <h2>Sponsorship</h2>
