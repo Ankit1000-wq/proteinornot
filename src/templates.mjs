@@ -38,6 +38,22 @@ export const CATEGORIES = {
   'other': 'Other',
 };
 
+// Static category pages live at /category/<category-id>/. Copy is neutral and label-based.
+export const CATEGORY_PAGES = {
+  'bar': { nav: 'Protein bars', title: 'Best Protein Bars in India by Protein per Rupee', h1: 'Best protein bars in India by protein per rupee', noun: 'protein bars' },
+  'chips-snacks': { nav: 'Chips & snacks', title: 'High-Protein Chips & Snacks in India, Compared', h1: 'High-protein chips and snacks in India, compared', noun: 'high-protein chips and snacks' },
+  'makhana': { nav: 'Makhana', title: 'High-Protein Makhana in India: Protein per Rupee', h1: 'High-protein makhana in India: protein per rupee', noun: 'makhana products' },
+  'cookies': { nav: 'Cookies', title: 'High-Protein Cookies in India: Protein per Rupee', h1: 'High-protein cookies in India: protein per rupee', noun: 'high-protein cookies' },
+  'paneer': { nav: 'Paneer', title: 'High-Protein Paneer in India: Protein per Rupee', h1: 'High-protein paneer in India: protein per rupee', noun: 'high-protein paneer products' },
+  'curd-yogurt': { nav: 'Curd & Greek yogurt', title: 'High-Protein Curd & Greek Yogurt in India', h1: 'High-protein curd and Greek yogurt in India', noun: 'curd and Greek yogurt products' },
+  'bread': { nav: 'Breads', title: 'High-Protein Bread in India: Protein per Rupee', h1: 'High-protein bread in India: protein per rupee', noun: 'high-protein breads' },
+  'drink-shake': { nav: 'Drinks & shakes', title: 'High-Protein Drinks & Shakes in India, Compared', h1: 'High-protein drinks and shakes in India, compared', noun: 'protein drinks and shakes' },
+  'whey': { nav: 'Whey & protein powders', title: 'Whey Protein per Rupee in India: Powders Compared', h1: 'Whey protein per rupee in India: powders compared', noun: 'whey and protein powders' },
+  'peanut-butter': { nav: 'Peanut butter', title: 'High-Protein Peanut Butter in India, Compared', h1: 'High-protein peanut butter in India, compared', noun: 'peanut butters' },
+  'breakfast': { nav: 'Oats & muesli', title: 'High-Protein Oats & Muesli in India, Compared', h1: 'High-protein oats and muesli in India, compared', noun: 'high-protein oats and muesli' },
+};
+export const categoryPath = (c) => '/category/' + c + '/';
+
 export const SORTS = {
   inr: { key: 'inr_per_10g_protein', dir: 1, label: '₹ per 10 g protein (low to high)' },
   p100: { key: 'protein_per_100kcal', dir: -1, label: 'Protein per 100 kcal (high to low)' },
@@ -244,6 +260,12 @@ function footer(generated) {
         ${SEO_PAGES.map((s) => `<li><a href="/${s.slug}/">${s.short}</a></li>`).join('')}
       </ul>
     </nav>
+    <nav aria-label="Categories" class="footer-col footer-cats">
+      <h2>Categories</h2>
+      <ul>
+        ${Object.entries(CATEGORY_PAGES).map(([c, d]) => `<li><a href="${categoryPath(c)}">${esc(d.nav)}</a></li>`).join('')}
+      </ul>
+    </nav>
     <nav aria-label="About" class="footer-col">
       <h2>About</h2>
       <ul>
@@ -315,6 +337,69 @@ function miniCard(p) {
   </a>
 </li>`;
 }
+
+/** Pill links to every category page. */
+export function categoryLinks(products = [], currentCat = '') {
+  const cats = Object.keys(CATEGORY_PAGES).filter((c) => !products.length || products.some((p) => p.category === c));
+  return `<section class="cat-links wrap" id="categories" aria-labelledby="cats-title">
+  <h2 id="cats-title" class="section-title">Browse by category</h2>
+  <ul class="pill-links">
+    ${cats
+      .map((c) => {
+        const n = products.filter((p) => p.category === c).length;
+        return `<li><a href="${categoryPath(c)}"${c === currentCat ? ' aria-current="page"' : ''}>${esc(CATEGORY_PAGES[c].nav)}${n ? ` <small>(${n})</small>` : ''}</a></li>`;
+      })
+      .join('')}
+  </ul>
+</section>`;
+}
+
+/* ------------------------------------------------------------ tables */
+
+/** Real HTML comparison table. list must already be sorted. */
+export function compareTable(list, { caption = '', sortNote = 'inr' } = {}) {
+  if (!list.length) return '<p class="empty">No products in this list yet. Check back after the next data update.</p>';
+  const rows = list
+    .map(
+      (p, i) => `<tr>
+      <td class="t-rank">${i + 1}</td>
+      <th scope="row" class="t-prod"><a href="/p/${esc(p.id)}/"><span class="p-brand">${esc(p.brand)}</span> ${esc(p.name)}</a><span class="t-meta">${dietBadge(p.veg, { compact: true })} ${esc(catName(p.category))} · ${esc(p.pack_size)}</span></th>
+      <td class="t-num" data-label="Pack price">${inrAuto(p.price_inr) ?? DASH}<span class="t-sub">${esc(p.price_store)}, ${fmtDate(p.price_date)}</span></td>
+      <td class="t-num" data-label="Protein / serving">${isNum(p.protein_serving) ? `${g(p.protein_serving)} g` : DASH}</td>
+      <td class="t-num${sortNote === 'p100' ? ' t-sorted' : ''}" data-label="Protein / 100 kcal">${isNum(p.protein_per_100kcal) ? `${g(p.protein_per_100kcal)} g` : DASH}</td>
+      <td class="t-num${sortNote === 'inr' ? ' t-sorted' : ''}" data-label="₹ / 10 g protein">${inr(p.inr_per_10g_protein, 2) ?? DASH}</td>
+    </tr>`
+    )
+    .join('');
+  return `<div class="cmp-wrap">
+  <table class="cmp-table">
+    ${caption ? `<caption>${esc(caption)}</caption>` : ''}
+    <thead><tr>
+      <th scope="col" class="t-rank">#</th>
+      <th scope="col">Product</th>
+      <th scope="col" class="t-num">Pack price</th>
+      <th scope="col" class="t-num">Protein per serving</th>
+      <th scope="col" class="t-num">Protein per 100 kcal</th>
+      <th scope="col" class="t-num">₹ per 10 g protein</th>
+    </tr></thead>
+    <tbody>
+    ${rows}
+    </tbody>
+  </table>
+</div>`;
+}
+
+/** Visible Q&A block. items: [{q, a}] where a is safe HTML. */
+export function qaSection(items, { id = 'qa', title = 'Common questions' } = {}) {
+  const list = (items || []).filter((x) => x && x.q && x.a);
+  if (!list.length) return '';
+  return `<section class="qa" aria-labelledby="${id}-title">
+  <h2 id="${id}-title" class="section-title">${esc(title)}</h2>
+  ${list.map((x) => `<div class="qa-item"><h3 class="qa-q">${esc(x.q)}</h3><p>${x.a}</p></div>`).join('\n  ')}
+</section>`;
+}
+
+const plink = (p) => `<a href="/p/${esc(p.id)}/">${esc(p.brand)} ${esc(p.name)}</a>`;
 
 /* ---------------------------------------------------------------- home */
 
@@ -392,9 +477,10 @@ export function homePage(products, meta = {}) {
 <section class="hero">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="kicker">Packaged food in India, by the numbers</p>
-      <h1 class="hero-title">High protein?<br><span class="hero-or">Or not.</span></h1>
-      <p class="hero-lede">We read the labels and do the maths. Every product gets two numbers: <strong>grams of protein per 100 kcal</strong> and <strong>rupees per 10 g of protein</strong>. Sorted, sourced, shareable.</p>
+      <p class="kicker">High protein? <span class="kicker-or">Or not.</span> Packaged food in India, by the numbers</p>
+      <h1 class="hero-title hero-title-seo">Protein per Rupee<br><span class="hero-or">in India</span></h1>
+      <p class="hero-answer">ProteinOrNot.in compares ${products.length} packaged foods sold in India by <strong>protein per rupee</strong>: how many rupees 10 g of protein costs, using the protein printed on each label and the price seen on a named store.</p>
+      <p class="hero-lede">Every product gets two numbers: <strong>grams of protein per 100 kcal</strong> and <strong>rupees per 10 g of protein</strong>. Sorted, sourced, shareable.</p>
       <p class="hero-cta"><a class="btn btn-ink" href="#rankings">See the rankings</a> <a class="btn btn-ghost" href="/method/">How we calculate</a></p>
     </div>
     <dl class="hero-stats">
@@ -411,6 +497,8 @@ export function homePage(products, meta = {}) {
 </section>
 
 ${topFive(products)}
+
+${categoryLinks(products)}
 
 <section id="rankings" class="rankings wrap" aria-labelledby="rank-title">
   <div class="section-head">
@@ -561,7 +649,7 @@ export function productPage(p, all) {
   const jainText = p.jain === true ? 'Yes, based on ingredient list' : p.jain === false ? 'No, based on ingredient list' : 'Not judged';
 
   return `
-<nav class="crumbs wrap" aria-label="Breadcrumb"><ol><li><a href="/">Rankings</a></li><li><a href="/?cat=${esc(p.category)}">${esc(cat)}</a></li><li aria-current="page">${esc(p.name)}</li></ol></nav>
+<nav class="crumbs wrap" aria-label="Breadcrumb"><ol><li><a href="/">Rankings</a></li><li>${CATEGORY_PAGES[p.category] ? `<a href="${categoryPath(p.category)}">${esc(cat)}</a>` : esc(cat)}</li><li aria-current="page">${esc(p.name)}</li></ol></nav>
 
 <article class="product wrap">
   <header class="product-head">
@@ -621,32 +709,51 @@ ${similar.length ? `<section class="similar wrap" aria-labelledby="sim-title">
 
 /* ----------------------------------------------------------------- seo */
 
+const METHOD_QA = [
+  {
+    q: 'How is ₹ per 10 g protein calculated?',
+    a: 'Pack price ÷ total protein in the pack × 10. Total protein in the pack = protein per 100 g × pack weight ÷ 100. A lower number means fewer rupees for the same amount of protein.',
+  },
+  {
+    q: 'How is protein per 100 kcal calculated?',
+    a: 'Protein (g) ÷ energy (kcal) × 100, using the values printed on the nutrition label. A higher number means more protein for the same calories.',
+  },
+];
+
+const priceNote = (generated) =>
+  'Prices are the prices seen on a named store on the date shown' + (generated ? ' (data updated ' + fmtDate(generated) + ')' : '') + '. They change often and vary by city, pincode and offer, so check the current price before you buy.';
+
+function rankingQa(slug, list, generated) {
+  const byInr = sortBy(list, 'inr');
+  const byP100 = sortBy(list, 'p100');
+  const top = byInr[0];
+  const dense = byP100[0];
+  const qa = [];
+  if (slug === 'cheapest-protein-per-rupee') {
+    qa.push({ q: 'What does protein per rupee mean?', a: 'It shows how much protein you get for the money. Here it is shown as ₹ per 10 g protein: the rupees you pay for 10 g of protein at the price seen. See the <a href="/method/">method page</a> for the formula.' });
+    if (top) qa.push({ q: 'Which product on this list has the lowest ₹ per 10 g protein?', a: `${plink(top)}, at ${inr(top.inr_per_10g_protein, 2)} per 10 g protein (${inrAuto(top.price_inr)} for ${esc(top.pack_size)} on ${esc(top.price_store)}, ${fmtDate(top.price_date)}).` });
+  } else if (slug === 'best-protein-bars-under-100') {
+    qa.push({ q: 'Which protein bars are included here?', a: 'Protein bars that cost ₹100 or less per bar at the price seen. Multi-packs are compared per bar. ' + list.length + ' bar' + (list.length === 1 ? '' : 's') + ' meet this today.' });
+    if (dense) qa.push({ q: 'Which protein bar under ₹100 has the most protein per 100 kcal?', a: `${plink(dense)}, at ${g(dense.protein_per_100kcal)} g protein per 100 kcal and ${inr(dense.inr_per_10g_protein, 2)} per 10 g protein.` });
+    if (top) qa.push({ q: 'Which protein bar under ₹100 has the lowest ₹ per 10 g protein?', a: `${plink(top)}, at ${inr(top.inr_per_10g_protein, 2)} per 10 g protein.` });
+  } else if (slug === 'high-protein-veg-foods') {
+    qa.push({ q: 'Which products are included here?', a: 'Packaged foods marked vegetarian (green dot) on the pack, with a protein value, an energy value and a price. Egg products are not included.' });
+    if (dense) qa.push({ q: 'Which vegetarian product has the most protein per 100 kcal?', a: `${plink(dense)}, at ${g(dense.protein_per_100kcal)} g protein per 100 kcal.` });
+    if (top) qa.push({ q: 'Which vegetarian product has the lowest ₹ per 10 g protein?', a: `${plink(top)}, at ${inr(top.inr_per_10g_protein, 2)} per 10 g protein.` });
+  } else {
+    qa.push({ q: 'Which products count as high-protein snacks here?', a: 'Products in the protein bars, chips &amp; snacks, makhana and cookies categories that have a protein value, an energy value and a price.' });
+    if (dense) qa.push({ q: 'Which snack on this list has the most protein per 100 kcal?', a: `${plink(dense)}, at ${g(dense.protein_per_100kcal)} g protein per 100 kcal.` });
+    if (top) qa.push({ q: 'Which snack on this list has the lowest ₹ per 10 g protein?', a: `${plink(top)}, at ${inr(top.inr_per_10g_protein, 2)} per 10 g protein.` });
+  }
+  if (slug === 'cheapest-protein-per-rupee') qa.push(...METHOD_QA);
+  else qa.push(METHOD_QA[1]);
+  qa.push({ q: 'How current are these prices?', a: priceNote(generated) });
+  return qa.slice(0, 5);
+}
+
 export function seoPage({ slug, title, h1, intro, products, explainer, metric = 'p100', generated = '' }) {
   const primary = metric === 'inr' ? 'inr' : 'p100';
   const list = sortBy(products.filter(hasMetrics), primary);
-  const max = maxOf(list, primary === 'inr' ? 'inr_per_10g_protein' : 'protein_per_100kcal');
-  const rows = list
-    .map((p, i) => {
-      const main =
-        primary === 'inr'
-          ? `<b>${inr(p.inr_per_10g_protein, 2)}</b><small>per 10 g protein</small>`
-          : `<b>${g(p.protein_per_100kcal)} g</b><small>protein per 100 kcal</small>`;
-      const second =
-        primary === 'inr'
-          ? `${g(p.protein_per_100kcal)} g protein / 100 kcal`
-          : `${inr(p.inr_per_10g_protein, 2)} / 10 g protein`;
-      const val = primary === 'inr' ? p.inr_per_10g_protein : p.protein_per_100kcal;
-      return `<li class="seo-item">
-      <span class="seo-rank" aria-hidden="true">${i + 1}</span>
-      <div class="seo-body">
-        <h3 class="seo-name"><a href="/p/${esc(p.id)}/"><span class="p-brand">${esc(p.brand)}</span> ${esc(p.name)}</a></h3>
-        <p class="seo-meta">${dietBadge(p.veg, { compact: true })} ${esc(catName(p.category))} · ${esc(p.pack_size)} · ${inrAuto(p.price_inr)} on ${esc(p.price_store)}, ${fmtDate(p.price_date)} · ${second}</p>
-        ${metricBar(val, max, primary === 'inr' ? 'bar-inr' : 'bar-p100')}
-      </div>
-      <p class="seo-val">${main}</p>
-    </li>`;
-    })
-    .join('');
 
   return `
 <nav class="crumbs wrap" aria-label="Breadcrumb"><ol><li><a href="/">Rankings</a></li><li aria-current="page">${esc(h1)}</li></ol></nav>
@@ -657,19 +764,62 @@ export function seoPage({ slug, title, h1, intro, products, explainer, metric = 
     <p class="lede">${esc(intro)}</p>
     <p class="seo-sortnote">Sorted by <b>${esc(SORTS[primary].label)}</b>.</p>
   </header>
-  ${list.length ? `<ol class="seo-list">${rows}</ol>` : '<p class="empty">No products in this ranking yet. Check back after the next data update.</p>'}
+  ${compareTable(list, { caption: `${h1}. Sorted by ${SORTS[primary].label}.`, sortNote: primary })}
   <aside class="explainer" aria-labelledby="exp-title">
     <h2 id="exp-title">How this list is made</h2>
     ${(Array.isArray(explainer) ? explainer : [explainer]).filter(Boolean).map((t) => `<p>${esc(t)}</p>`).join('')}
     <p>Full formulas and rounding rules are on the <a href="/method/">method page</a>. Spot an error? ${corrLink()}.</p>
   </aside>
+  ${qaSection(rankingQa(slug, list, generated), { id: 'rank-qa' })}
 </article>
 <div class="wrap">${newsletterBox()}</div>
+${categoryLinks(products)}
 ${seoLinks(slug)}
 `;
 }
 
+/* ------------------------------------------------------ category pages */
+
+export function categoryPage(cat, products, { generated = '' } = {}) {
+  const d = CATEGORY_PAGES[cat];
+  const inCat = products.filter((p) => p.category === cat);
+  const list = sortBy(inCat, 'inr');
+  const ranked = list.filter(hasMetrics);
+  const top = ranked[0];
+  const dense = sortBy(ranked, 'p100')[0];
+  const n = inCat.length;
+  const name = catName(cat);
+
+  const answer = `This page compares ${n} ${esc(d.noun)} sold in India, sorted by protein per rupee (₹ per 10 g protein), using the protein printed on each label and the price seen.${
+    top ? ` The lowest ₹ per 10 g protein here is ${plink(top)} at ${inr(top.inr_per_10g_protein, 2)}.` : ''
+  }${dense && (!top || dense.id !== top.id) ? ` The most protein per 100 kcal is ${plink(dense)} at ${g(dense.protein_per_100kcal)} g.` : ''}`;
+
+  const qa = [];
+  if (top) qa.push({ q: `Which of these ${d.noun} has the lowest ₹ per 10 g protein?`, a: `${plink(top)}, at ${inr(top.inr_per_10g_protein, 2)} per 10 g protein (${inrAuto(top.price_inr)} for ${esc(top.pack_size)} on ${esc(top.price_store)}, ${fmtDate(top.price_date)}).` });
+  if (dense) qa.push({ q: `Which of these ${d.noun} has the most protein per 100 kcal?`, a: `${plink(dense)}, at ${g(dense.protein_per_100kcal)} g protein per 100 kcal.` });
+  qa.push(...METHOD_QA);
+  qa.push({ q: 'How current are these prices?', a: priceNote(generated) });
+
+  return `
+<nav class="crumbs wrap" aria-label="Breadcrumb"><ol><li><a href="/">Rankings</a></li><li><a href="/#categories">Categories</a></li><li aria-current="page">${esc(name)}</li></ol></nav>
+<article class="seo wrap">
+  <header class="seo-head">
+    <p class="kicker">Category · ${n} product${n === 1 ? '' : 's'}${generated ? ` · updated ${fmtDate(generated)}` : ''}</p>
+    <h1 class="page-title">${esc(d.h1)}</h1>
+    <p class="lede">${answer}</p>
+    <p class="seo-sortnote">Sorted by <b>${esc(SORTS.inr.label)}</b>.</p>
+  </header>
+  ${compareTable(list, { caption: `${name} sold in India, sorted by ₹ per 10 g protein (low to high).`, sortNote: 'inr' })}
+  ${qaSection(qa, { id: 'cat-qa' })}
+</article>
+<div class="wrap">${newsletterBox()}</div>
+${categoryLinks(products, cat)}
+${seoLinks()}
+`;
+}
+
 /* --------------------------------------------------------- static pages */
+
 
 export function disclaimerPage() {
   return `

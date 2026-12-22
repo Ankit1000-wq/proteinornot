@@ -96,9 +96,9 @@ function seoDefs(products, year) {
   return [
     {
       slug: 'best-high-protein-snacks-india',
-      title: `High-protein snacks in India (${year}), ranked by protein per 100 kcal`,
+      title: `High-Protein Snacks in India (${year}): Protein per 100 kcal`,
       h1: 'High-protein snacks in India, ranked by protein per 100 kcal',
-      intro: 'Protein bars, chips, makhana and cookies sold in India, sorted by how many grams of protein each gives per 100 kcal. Price per 10 g protein is shown alongside.',
+      intro: 'Protein bars, chips, makhana and cookies sold in India, sorted by grams of protein per 100 kcal, with ₹ per 10 g protein shown alongside.',
       metric: 'p100',
       products: ranked.filter((p) => ['chips-snacks', 'makhana', 'bar', 'cookies'].includes(p.category)),
       explainer: [
@@ -108,7 +108,7 @@ function seoDefs(products, year) {
     },
     {
       slug: 'cheapest-protein-per-rupee',
-      title: `Cheapest protein per rupee in India (${year}): ₹ per 10 g protein`,
+      title: `Cheapest Protein per Rupee in India (${year})`,
       h1: 'Cheapest protein per rupee: ₹ per 10 g protein',
       intro: 'Every product we track, sorted by what you pay for 10 g of protein at the price seen. Lower number means fewer rupees per gram of protein.',
       metric: 'inr',
@@ -120,7 +120,7 @@ function seoDefs(products, year) {
     },
     {
       slug: 'best-protein-bars-under-100',
-      title: `Protein bars under ₹100 in India (${year}), ranked by protein per 100 kcal`,
+      title: `Protein Bars Under ₹100 in India (${year}), Ranked`,
       h1: 'Protein bars under ₹100, ranked by protein per 100 kcal',
       intro: 'Protein bars that cost ₹100 or less per bar at the price seen, sorted by grams of protein per 100 kcal. Multi-packs are compared per bar.',
       metric: 'p100',
@@ -132,7 +132,7 @@ function seoDefs(products, year) {
     },
     {
       slug: 'high-protein-veg-foods',
-      title: `High-protein vegetarian foods in India (${year}), ranked by protein per 100 kcal`,
+      title: `High-Protein Vegetarian Foods in India (${year})`,
       h1: 'High-protein vegetarian foods, ranked by protein per 100 kcal',
       intro: 'Packaged foods marked vegetarian (green dot) on the pack, sorted by grams of protein per 100 kcal. Egg products are not included.',
       metric: 'p100',
@@ -188,6 +188,34 @@ function renderOg(files) {
   console.log(`- rendered ${ok}/${files.length} OG images`);
 }
 
+
+/* ------------------------------------------------------------ SEO text */
+
+/** Trim to max chars at a word boundary. */
+function clip(s, max = 158) {
+  s = String(s).replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20)).replace(/[\s,;:.]+$/, '') + '…';
+}
+
+/** Product title: brand + name, plus a short suffix only when it still fits. */
+function productTitle(p) {
+  const base = (p.brand + ' ' + p.name).replace(/\s+/g, ' ').trim();
+  if (base.length <= 42) return base + ': protein per ₹';
+  return base; // longer names are kept whole (a few run 61-68 chars)
+}
+
+function productDescription(p) {
+  const name = (p.brand + ' ' + p.name).replace(/\s+/g, ' ').trim();
+  const bits = [
+    isNum(p.protein_serving) && T.g(p.protein_serving) + ' g protein per serving',
+    isNum(p.inr_per_10g_protein) && T.inr(p.inr_per_10g_protein, 2) + ' per 10 g protein',
+    isNum(p.price_inr) && T.inr(p.price_inr) + ' on ' + p.price_store,
+  ].filter(Boolean);
+  return clip(name + ' (' + p.pack_size + '): ' + bits.join(', ') + '. Label values with sources and dates.', 158);
+}
+
 /* -------------------------------------------------------------- main */
 
 function main() {
@@ -205,13 +233,21 @@ function main() {
   const ranked = products.filter(T.hasMetrics).length;
   page('', {
     ...common,
-    title: 'ProteinOrNot.in: high-protein packaged food in India, ranked by ₹ per gram',
-    description: `${products.length} high-protein packaged foods sold in India, compared on protein per 100 kcal and ₹ per 10 g protein. Every number linked to its source.`,
+    title: `Protein per Rupee in India: ${products.length} Foods Ranked`,
+    description: clip(`Protein per rupee in India: ${products.length} packaged foods compared on ₹ per 10 g protein and protein per 100 kcal, from label values and dated prices.`),
     canonicalPath: '/',
     ogImagePath: '/og/site.png',
     body: T.homePage(products, { generated, ranked }),
     jsonLd: [
       { '@context': 'https://schema.org', '@type': 'WebSite', name: 'ProteinOrNot.in', url: T.SITE + '/' },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Organization',
+        name: 'ProteinOrNot.in',
+        url: T.SITE + '/',
+        logo: T.SITE + '/og/site.png',
+        description: 'Independent comparison of packaged foods sold in India by protein per rupee and protein per 100 kcal, using label values and dated prices.',
+      },
       {
         '@context': 'https://schema.org',
         '@type': 'ItemList',
@@ -239,8 +275,8 @@ function main() {
       : undefined;
     page(`p/${p.id}`, {
       ...common,
-      title: `${p.brand} ${p.name}: protein per ₹ and per 100 kcal | ProteinOrNot.in`,
-      description: `${p.brand} ${p.name} (${p.pack_size}): ${bits.join(', ')}. Sources and dates on the page.`,
+      title: productTitle(p),
+      description: productDescription(p),
       canonicalPath: `/p/${p.id}/`,
       ogImagePath: `/og/${p.id}.png`,
       body: T.productPage(p, products),
@@ -258,7 +294,10 @@ function main() {
           '@type': 'BreadcrumbList',
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: 'Rankings', item: T.SITE + '/' },
-            { '@type': 'ListItem', position: 2, name: `${p.brand} ${p.name}`, item: `${T.SITE}/p/${p.id}/` },
+            ...(T.CATEGORY_PAGES[p.category]
+              ? [{ '@type': 'ListItem', position: 2, name: T.CATEGORIES[p.category], item: `${T.SITE}${T.categoryPath(p.category)}` }]
+              : []),
+            { '@type': 'ListItem', position: T.CATEGORY_PAGES[p.category] ? 3 : 2, name: `${p.brand} ${p.name}`, item: `${T.SITE}/p/${p.id}/` },
           ],
         },
       ],
@@ -271,8 +310,8 @@ function main() {
     const list = T.sortBy(d.products, d.metric);
     page(d.slug, {
       ...common,
-      title: `${d.title} | ProteinOrNot.in`,
-      description: d.intro,
+      title: d.title,
+      description: clip(d.intro),
       canonicalPath: `/${d.slug}/`,
       ogImagePath: '/og/site.png',
       body: T.seoPage({ ...d, generated }),
@@ -286,9 +325,49 @@ function main() {
     urls.push(`/${d.slug}/`);
   }
 
+  // Category pages
+  const catSlugs = Object.keys(T.CATEGORY_PAGES).filter((c) => products.some((p) => p.category === c));
+  for (const c of catSlugs) {
+    const d = T.CATEGORY_PAGES[c];
+    const inCat = products.filter((p) => p.category === c);
+    const list = T.sortBy(inCat, 'inr');
+    const top = list.find(T.hasMetrics);
+    page('category/' + c, {
+      ...common,
+      title: d.title,
+      description: clip(
+        T.CATEGORIES[c] + ' in India: ' + inCat.length + ' product' + (inCat.length === 1 ? '' : 's') + ' compared on ₹ per 10 g protein and protein per 100 kcal' +
+          (top ? ', lowest ' + T.inr(top.inr_per_10g_protein, 2) + ' per 10 g protein.' : '.'),
+        158
+      ),
+      canonicalPath: T.categoryPath(c),
+      ogImagePath: '/og/site.png',
+      body: T.categoryPage(c, products, { generated }),
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Rankings', item: T.SITE + '/' },
+            { '@type': 'ListItem', position: 2, name: T.CATEGORIES[c], item: T.SITE + T.categoryPath(c) },
+          ],
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          name: d.h1,
+          numberOfItems: list.length,
+          itemListOrder: 'https://schema.org/ItemListOrderAscending',
+          itemListElement: list.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: T.SITE + '/p/' + p.id + '/', name: p.brand + ' ' + p.name })),
+        },
+      ],
+    });
+    urls.push(T.categoryPath(c));
+  }
+
   // Static pages
   page('disclaimer', { ...common, title: 'Disclaimer | ProteinOrNot.in', description: 'Where the numbers on ProteinOrNot.in come from, what they mean, and what they do not mean.', canonicalPath: '/disclaimer/', body: T.disclaimerPage() });
-  page('method', { ...common, title: 'How we calculate: protein per 100 kcal and ₹ per 10 g protein | ProteinOrNot.in', description: 'Formulas for protein per 100 kcal and ₹ per 10 g protein, with worked examples, rounding rules and how label values and Jain info are used.', canonicalPath: '/method/', body: T.aboutMethodPage() });
+  page('method', { ...common, title: 'How we calculate protein per 100 kcal and ₹ per 10 g protein', description: 'Formulas for protein per 100 kcal and ₹ per 10 g protein, with worked examples, rounding rules and how label values and Jain info are used.', canonicalPath: '/method/', body: T.aboutMethodPage() });
   page('disclosure', { ...common, title: 'Affiliate & sponsorship disclosure | ProteinOrNot.in', description: 'Store links may earn a commission in future. Rankings are pure maths from label values and prices, and are never paid for.', canonicalPath: '/disclosure/', body: T.disclosurePage() });
   urls.push('/method/', '/disclaimer/', '/disclosure/');
   write('404.html', T.layout({ ...common, title: 'Page not found | ProteinOrNot.in', description: 'Page not found.', canonicalPath: '/404.html', body: T.notFoundPage(), noindex: true }));
@@ -304,6 +383,30 @@ function main() {
       .map((u) => `  <url><loc>${T.SITE}${u}</loc><lastmod>${generated}</lastmod></url>`)
       .join('\n')}\n</urlset>\n`
   );
+
+  // llms.txt: plain-text summary for AI search tools
+  const llmsCats = catSlugs
+    .map((c) => '- [' + T.CATEGORIES[c] + '](' + T.SITE + T.categoryPath(c) + '): ' + products.filter((p) => p.category === c).length + ' products')
+    .join('\n');
+  const llmsRank = seoDefs(products, year)
+    .map((d) => '- [' + d.h1 + '](' + T.SITE + '/' + d.slug + '/)')
+    .join('\n');
+  write(
+    'llms.txt',
+    '# ProteinOrNot.in\n\n' +
+      '> ProteinOrNot.in compares ' + products.length + ' packaged foods sold in India by protein per rupee. Each product gets two numbers worked out from its nutrition label and a dated store price: grams of protein per 100 kcal, and rupees per 10 g of protein. All values are as printed by the brand, not lab tested.\n\n' +
+      'Data updated ' + generated + '. Rankings are sorted only by these numbers and are never paid for. Not medical or nutrition advice.\n\n' +
+      '## Method\n\n' +
+      '- Protein per 100 kcal = protein (g) / energy (kcal) x 100. Higher means more protein for the same calories.\n' +
+      '- Rupees per 10 g protein = pack price / total protein in the pack x 10. Lower means fewer rupees for the same protein.\n' +
+      '- [How we calculate](' + T.SITE + '/method/)\n' +
+      '- [Disclaimer](' + T.SITE + '/disclaimer/)\n\n' +
+      '## Rankings\n\n- [All products](' + T.SITE + '/)\n' + llmsRank + '\n\n' +
+      '## Categories\n\n' + llmsCats + '\n\n' +
+      '## Products\n\n' +
+      products.map((p) => '- [' + p.brand + ' ' + p.name + '](' + T.SITE + '/p/' + p.id + '/)').join('\n') + '\n'
+  );
+
   write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${T.SITE}/sitemap.xml\n`);
 
   // OG cards
@@ -315,7 +418,7 @@ function main() {
   og('site', T.ogCardSite(products));
   for (const p of products) og(p.id, T.ogCard(p, products));
 
-  console.log(`- wrote ${urls.length} pages + 404, sitemap, robots, ${ogFiles.length} OG cards to dist/`);
+  console.log(`- wrote ${urls.length} pages + 404, sitemap, robots, llms.txt, ${catSlugs.length} category pages, ${ogFiles.length} OG cards to dist/`);
   if (!process.env.SKIP_OG) renderOg(ogFiles);
 }
 
