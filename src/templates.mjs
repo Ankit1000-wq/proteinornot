@@ -200,6 +200,7 @@ export function layout({
 <html lang="en-IN" class="no-js">
 <head>
 <meta charset="utf-8">
+<meta name="google-site-verification" content="U6otdGkaI08Sz4mKc3bltmiZTc9V-JzhE1jwiIGayrM" />
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
