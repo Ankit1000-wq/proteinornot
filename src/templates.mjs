@@ -421,8 +421,14 @@ export function productList(list, { sort = 'inr', limit = 0, caption = '' } = {}
   const refs = { p100Max: maxOf(list, 'protein_per_100kcal'), inrMin: minOf(list, 'inr_per_10g_protein') };
   const cats = Object.keys(CATEGORIES).filter((c) => list.some((p) => p.category === c));
   const diets = new Set(list.map((p) => p.veg));
-  const stores = [...new Set(list.flatMap((p) => [p.price_store, ...(p.stores || []).map((s) => s.name)]).filter(Boolean))].sort();
+  const storesOf = (p) => [...new Set([p.price_store, ...(p.stores || []).map((s) => s.name)].filter(Boolean))];
+  // Only offer stores that actually narrow the list: a store every product is sold at (e.g. "Brand site") filters nothing.
+  const stores = [...new Set(list.flatMap(storesOf))].filter((s) => list.some((p) => !storesOf(p).includes(s))).sort();
   const maxPrice = Math.max(50, Math.ceil(maxOf(list, 'price_inr') / 50) * 50);
+  // Lowest slider stop: the smallest multiple of the ₹10 step that still includes the cheapest pack,
+  // so dragging fully left never empties the list.
+  const prices = list.map((p) => p.price_inr).filter(isNum);
+  const minPrice = prices.length ? Math.min(Math.ceil(Math.min(...prices) / 10) * 10, maxPrice - 10) : 0;
   const embedded = list.map((p) => ({
     id: p.id,
     brand: p.brand,
@@ -434,7 +440,7 @@ export function productList(list, { sort = 'inr', limit = 0, caption = '' } = {}
     protein_per_100kcal: p.protein_per_100kcal ?? null,
     inr_per_10g_protein: p.inr_per_10g_protein ?? null,
     protein_serving: p.protein_serving ?? null,
-    stores: [...new Set([p.price_store, ...(p.stores || []).map((s) => s.name)].filter(Boolean))],
+    stores: storesOf(p),
   }));
   const segs = Object.entries(SORTS).filter(([, s]) => s.seg);
 
@@ -473,15 +479,15 @@ export function productList(list, { sort = 'inr', limit = 0, caption = '' } = {}
           </fieldset>` : ''}
           <div class="f-field f-budget">
             <label for="f-max">Max pack price <output id="f-max-out" for="f-max">Any</output></label>
-            <input id="f-max" name="max" type="range" min="0" max="${maxPrice}" step="10" value="${maxPrice}">
+            <input id="f-max" name="max" type="range" min="${minPrice}" max="${maxPrice}" step="10" value="${maxPrice}">
           </div>
-          <div class="f-field">
+          ${stores.length ? `<div class="f-field">
             <label for="f-store">Store</label>
             <select id="f-store" name="store">
               <option value="">All stores</option>
               ${stores.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}
             </select>
-          </div>
+          </div>` : ''}
         </div>
         <div class="sheet-foot">
           <button type="reset" class="btn btn-ghost btn-sm">Reset all</button>

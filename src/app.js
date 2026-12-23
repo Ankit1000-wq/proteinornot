@@ -54,6 +54,8 @@
   };
   var captionBase = el.caption.textContent.split(', sorted by')[0];
   var priceCeil = Number(el.max.max);
+  // Budgets under this hide every product, so treat anything lower as "no budget set".
+  var priceFloor = Math.max(Number(el.max.min) || 0, 1);
   var all = function (sel) { return Array.prototype.slice.call(form.querySelectorAll(sel)); };
   var cats = all('input[name="cat"]');
   var diets = all('input[name="diet"]');
@@ -76,7 +78,7 @@
       cat: (u.get('cat') || '').split(',').filter(Boolean),
       // Ignore a diet that has no filter on the page (old links, or lists with a single diet), so it can't hide everything.
       diet: diets.some(function (d) { return d.value === u.get('diet'); }) ? u.get('diet') : '',
-      max: isNum(max) && max > 0 && max < priceCeil ? max : null,
+      max: isNum(max) && max >= priceFloor && max < priceCeil ? max : null,
       store: u.get('store') || '',
       sort: SORTS[sort] ? sort : DEFAULT_SORT
     };
@@ -91,8 +93,8 @@
     diets.forEach(function (d) { d.checked = hasDiet ? d.value === s.diet : d.value === ''; });
     if (el.veg) el.veg.checked = s.diet === 'veg';
     el.max.value = s.max == null ? priceCeil : s.max;
-    var hasStore = Array.prototype.some.call(el.store.options, function (o) { return o.value === s.store; });
-    el.store.value = hasStore ? s.store : '';
+    var hasStore = !!el.store && Array.prototype.some.call(el.store.options, function (o) { return o.value === s.store; });
+    if (el.store) el.store.value = hasStore ? s.store : '';
   }
 
   function readForm() {
@@ -102,8 +104,8 @@
       q: el.q.value.trim(),
       cat: cats.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }),
       diet: diet ? diet.value : '',
-      max: max >= priceCeil ? null : max,
-      store: el.store.value,
+      max: max >= priceCeil || max < priceFloor ? null : max,
+      store: el.store ? el.store.value : '',
       sort: sortState
     };
   }
@@ -247,7 +249,8 @@
       // Move focus to the first newly shown product.
       var next = tbody.rows[LIMIT];
       var link = next && next.querySelector('a');
-      if (link) link.focus();
+      // Keep focus for keyboard/screen-reader users, but don't scroll the newly shown rows under the sticky bar.
+      if (link) link.focus({ preventScroll: true });
     });
   }
 
