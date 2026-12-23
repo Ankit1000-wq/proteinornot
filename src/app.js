@@ -1,12 +1,12 @@
-/* ProteinOrNot.in client script. No dependencies.
-   - No forms collect data; the newsletter block is a static 'coming soon' note.
-   - Homepage: filter, sort and search the server-rendered table; state lives in the URL. */
+/* ProteinOrNot.in client script. No dependencies. No forms collect data.
+   Product lists (homepage, category and ranking pages): search, sort and filter the
+   server-rendered table; state lives in the URL. Filters open in a bottom sheet (<dialog>). */
 (function () {
   'use strict';
 
   var dataEl = document.getElementById('data');
   var table = document.getElementById('rank-table');
-  var form = document.getElementById('filters');
+  var form = document.getElementById('search');
   if (!dataEl || !table || !form) return;
 
   var products = JSON.parse(dataEl.textContent);
@@ -15,35 +15,47 @@
   Array.prototype.forEach.call(tbody.rows, function (r) { rows[r.getAttribute('data-id')] = r; });
 
   var SORTS = {
-    inr: { key: 'inr_per_10g_protein', dir: 1, label: '₹ per 10 g protein (low to high)' },
-    p100: { key: 'protein_per_100kcal', dir: -1, label: 'Protein per 100 kcal (high to low)' },
-    price: { key: 'price_inr', dir: 1, label: 'Pack price (low to high)' },
-    pserv: { key: 'protein_serving', dir: -1, label: 'Protein per serving (high to low)' }
+    inr: { key: 'inr_per_10g_protein', dir: 1, label: 'Cheapest per 10 g protein' },
+    p100: { key: 'protein_per_100kcal', dir: -1, label: 'Most protein per 100 kcal' },
+    price: { key: 'price_inr', dir: 1, label: 'Lowest pack price' },
+    pserv: { key: 'protein_serving', dir: -1, label: 'Most protein per serving' }
   };
-  var DEFAULT_SORT = 'inr';
+  var DEFAULT_SORT = SORTS[form.getAttribute('data-default-sort')] ? form.getAttribute('data-default-sort') : 'inr';
+  var LIMIT = Number(table.getAttribute('data-limit')) || 0;
+  var expanded = false;
+  var sortState = DEFAULT_SORT;
 
+  var $ = function (id) { return document.getElementById(id); };
   var el = {
-    q: document.getElementById('f-q'),
-    sort: document.getElementById('f-sort'),
-    max: document.getElementById('f-max'),
-    maxOut: document.getElementById('f-max-out'),
-    store: document.getElementById('f-store'),
-    more: document.getElementById('f-more'),
-    active: document.getElementById('f-active'),
-    count: document.getElementById('result-count'),
-    caption: document.getElementById('rank-caption'),
-    empty: document.getElementById('empty'),
-    emptyReset: document.getElementById('empty-reset')
+    q: $('f-q'),
+    veg: $('f-veg'),
+    open: $('f-open'),
+    sheet: $('f-sheet'),
+    done: $('f-done'),
+    max: $('f-max'),
+    maxOut: $('f-max-out'),
+    store: $('f-store'),
+    active: $('f-active'),
+    count: $('result-count'),
+    caption: $('rank-caption'),
+    empty: $('empty'),
+    emptyReset: $('empty-reset'),
+    showAll: $('show-all')
   };
+  var captionBase = el.caption.textContent.split(', sorted by')[0];
   var priceCeil = Number(el.max.max);
-  var cats = Array.prototype.slice.call(form.querySelectorAll('input[name="cat"]'));
-  var diets = Array.prototype.slice.call(form.querySelectorAll('input[name="diet"]'));
+  var all = function (sel) { return Array.prototype.slice.call(form.querySelectorAll(sel)); };
+  var cats = all('input[name="cat"]');
+  var diets = all('input[name="diet"]');
+  var sorts = all('input[name="sort"]');
   var isNum = function (n) { return typeof n === 'number' && isFinite(n); };
   // Products missing protein, kcal or price are listed after all ranked products.
   var ranked = function (p) { return isNum(p.protein_per_100kcal) && isNum(p.inr_per_10g_protein) && isNum(p.price_inr); };
-  var fmtInr =function (n) { return '₹' + Number(n).toLocaleString('en-IN'); };
+  var fmtInr = function (n) { return '₹' + Number(n).toLocaleString('en-IN'); };
 
   /* ---------- state <-> URL <-> form */
+
+  function blank() { return { q: '', cat: [], diet: '', max: null, store: '', sort: DEFAULT_SORT }; }
 
   function readUrl() {
     var u = new URLSearchParams(location.search);
@@ -61,9 +73,12 @@
 
   function writeForm(s) {
     el.q.value = s.q;
-    el.sort.value = s.sort;
+    sortState = s.sort;
+    sorts.forEach(function (r) { r.checked = r.value === s.sort; });
     cats.forEach(function (c) { c.checked = s.cat.indexOf(c.value) > -1; });
-    diets.forEach(function (d) { d.checked = d.value === s.diet; });
+    var hasDiet = diets.some(function (d) { return d.value === s.diet; });
+    diets.forEach(function (d) { d.checked = hasDiet ? d.value === s.diet : d.value === ''; });
+    if (el.veg) el.veg.checked = s.diet === 'veg';
     el.max.value = s.max == null ? priceCeil : s.max;
     var hasStore = Array.prototype.some.call(el.store.options, function (o) { return o.value === s.store; });
     el.store.value = hasStore ? s.store : '';
@@ -78,7 +93,7 @@
       diet: diet ? diet.value : '',
       max: max >= priceCeil ? null : max,
       store: el.store.value,
-      sort: SORTS[el.sort.value] ? el.sort.value : DEFAULT_SORT
+      sort: sortState
     };
   }
 
@@ -125,6 +140,7 @@
 
   function apply(s) {
     var shown = products.filter(function (p) { return matches(p, s); }).sort(compare(s.sort));
+    var collapse = LIMIT > 0 && !expanded;
     var shownIds = {};
     var frag = document.createDocumentFragment();
     shown.forEach(function (p, i) {
@@ -132,20 +148,29 @@
       if (!r) return;
       shownIds[p.id] = true;
       r.hidden = false;
+      r.classList.toggle('is-first', i === 0);
+      r.classList.toggle('is-extra', collapse && i >= LIMIT);
       r.querySelector('.rank').textContent = i + 1;
       frag.appendChild(r);
     });
     products.forEach(function (p) {
       var r = rows[p.id];
-      if (r && !shownIds[p.id]) { r.hidden = true; frag.appendChild(r); }
+      if (r && !shownIds[p.id]) { r.hidden = true; r.classList.remove('is-first', 'is-extra'); frag.appendChild(r); }
     });
     tbody.appendChild(frag);
 
-    el.count.textContent = 'Showing ' + shown.length + ' of ' + products.length + ' products';
+    var total = products.length;
+    el.count.textContent = (shown.length === total ? total + ' products' : shown.length + ' of ' + total + ' products') + ' · ' + SORTS[s.sort].label;
     el.empty.hidden = shown.length > 0;
     table.hidden = shown.length === 0;
-    el.caption.textContent = 'Products sorted by ' + SORTS[s.sort].label;
+    table.setAttribute('data-sort', s.sort);
+    el.caption.textContent = captionBase + ', sorted by ' + SORTS[s.sort].label.toLowerCase();
     el.maxOut.textContent = s.max == null ? 'Any' : 'up to ' + fmtInr(s.max);
+    if (el.showAll) {
+      el.showAll.parentNode.hidden = !collapse || shown.length <= LIMIT;
+      el.showAll.textContent = 'Show all ' + shown.length;
+    }
+    if (el.done) el.done.textContent = shown.length ? 'Show ' + shown.length + ' product' + (shown.length === 1 ? '' : 's') : 'No matches';
 
     table.querySelectorAll('th[aria-sort]').forEach(function (th) {
       var b = th.querySelector('[data-sort]');
@@ -153,7 +178,8 @@
     });
 
     var n = s.cat.length + (s.diet ? 1 : 0) + (s.max != null ? 1 : 0) + (s.store ? 1 : 0);
-    el.active.textContent = n ? n + ' on' : '';
+    el.active.textContent = n ? String(n) : '';
+    el.open.setAttribute('aria-label', n ? 'Filters, ' + n + ' active' : 'Filters');
   }
 
   function update() {
@@ -162,30 +188,65 @@
     writeUrl(s);
   }
 
+  /* ---------- bottom sheet */
+
+  function openSheet() {
+    if (typeof el.sheet.showModal === 'function') el.sheet.showModal();
+    else el.sheet.setAttribute('open', '');
+  }
+  function closeSheet() {
+    if (typeof el.sheet.close === 'function') el.sheet.close();
+    else el.sheet.removeAttribute('open');
+    el.open.focus();
+  }
+  el.open.addEventListener('click', openSheet);
+  all('[data-close]').forEach(function (b) { b.addEventListener('click', closeSheet); });
+  // Tap on the backdrop closes the sheet.
+  el.sheet.addEventListener('click', function (e) { if (e.target === el.sheet) closeSheet(); });
+
   /* ---------- wire up */
 
   var t;
   form.addEventListener('input', function (e) {
-    if (e.target === el.q) { clearTimeout(t); t = setTimeout(update, 120); } else update();
+    if (e.target === el.q) { clearTimeout(t); t = setTimeout(update, 120); } else if (e.target === el.max) update();
   });
-  form.addEventListener('change', update);
-  form.addEventListener('submit', function (e) { e.preventDefault(); update(); });
+  form.addEventListener('change', function (e) {
+    var tg = e.target;
+    if (tg.name === 'sort') sortState = tg.value;
+    if (tg === el.veg) diets.forEach(function (d) { d.checked = d.value === (el.veg.checked ? 'veg' : ''); });
+    if (tg.name === 'diet' && el.veg) el.veg.checked = tg.value === 'veg';
+    update();
+  });
+  form.addEventListener('submit', function (e) { e.preventDefault(); update(); el.q.blur(); });
   form.addEventListener('reset', function () { setTimeout(function () { writeForm(blank()); update(); }, 0); });
   el.emptyReset.addEventListener('click', function () { writeForm(blank()); update(); el.q.focus(); });
 
   table.querySelectorAll('.sort-btn').forEach(function (b) {
     b.addEventListener('click', function () {
-      el.sort.value = b.getAttribute('data-sort');
+      sortState = b.getAttribute('data-sort');
+      sorts.forEach(function (r) { r.checked = r.value === sortState; });
       update();
     });
   });
 
-  function blank() { return { q: '', cat: [], diet: '', max: null, store: '', sort: DEFAULT_SORT }; }
+  if (el.showAll) {
+    el.showAll.addEventListener('click', function () {
+      expanded = true;
+      apply(readForm());
+      // Move focus to the first newly shown product.
+      var next = tbody.rows[LIMIT];
+      var link = next && next.querySelector('a');
+      if (link) link.focus();
+    });
+  }
+
+  // Header "Search" links to /#search.
+  function focusSearch() { if (location.hash === '#search') el.q.focus(); }
+  window.addEventListener('hashchange', focusSearch);
 
   var initial = readUrl();
   writeForm(initial);
-  // Open the filter drawer on wide screens, or when the shared link has filters set.
-  var filtered = initial.cat.length || initial.diet || initial.max != null || initial.store;
-  if (window.matchMedia('(min-width: 60em)').matches || filtered) el.more.open = true;
   apply(initial);
+  // After the browser has scrolled to the #search anchor.
+  window.addEventListener('load', focusSearch);
 })();

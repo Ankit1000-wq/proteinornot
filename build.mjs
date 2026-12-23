@@ -349,7 +349,8 @@ function main() {
           '@type': 'BreadcrumbList',
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: 'Rankings', item: T.SITE + '/' },
-            { '@type': 'ListItem', position: 2, name: T.CATEGORIES[c], item: T.SITE + T.categoryPath(c) },
+            { '@type': 'ListItem', position: 2, name: 'Categories', item: T.SITE + '/category/' },
+            { '@type': 'ListItem', position: 3, name: T.CATEGORIES[c], item: T.SITE + T.categoryPath(c) },
           ],
         },
         {
@@ -364,6 +365,33 @@ function main() {
     });
     urls.push(T.categoryPath(c));
   }
+
+  // Category index
+  page('category', {
+    ...common,
+    title: `Food Categories: Protein per Rupee in India | ProteinOrNot.in`,
+    description: clip(`${products.length} packaged foods sold in India in ${catSlugs.length} categories, from paneer and whey to protein bars, each compared on ₹ per 10 g protein and protein per 100 kcal.`),
+    canonicalPath: '/category/',
+    ogImagePath: '/og/site.png',
+    body: T.categoryIndexPage(products, { generated }),
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Rankings', item: T.SITE + '/' },
+          { '@type': 'ListItem', position: 2, name: 'Categories', item: T.SITE + '/category/' },
+        ],
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        name: 'Food categories',
+        itemListElement: catSlugs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, url: T.SITE + T.categoryPath(c), name: T.CATEGORIES[c] })),
+      },
+    ],
+  });
+  urls.push('/category/');
 
   // Static pages
   page('disclaimer', { ...common, title: 'Disclaimer | ProteinOrNot.in', description: 'Where the numbers on ProteinOrNot.in come from, what they mean, and what they do not mean.', canonicalPath: '/disclaimer/', body: T.disclaimerPage() });
