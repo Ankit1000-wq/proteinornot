@@ -648,6 +648,24 @@ export function productPage(p, all) {
     ...flags.filter((f) => /out of stock|sold out/i.test(f)),
     otherStore && isNum(p.price_inr) ? `The price above was seen on ${storeText(p.price_store)}. The price on ${storeText(otherStore.name)} may differ.` : '',
   ].filter(Boolean);
+  // Phones only (see .buy-bar): price, where and when it was seen, and the main store button.
+  const main = stores[0];
+  const barStock = main && main.name === 'Brand site' && flags.some((f) => /out of stock|sold out/i.test(f));
+  const barNotes = [
+    main && main.name !== p.price_store ? 'Price may differ' : '',
+    barStock ? 'Out of stock when checked' : '',
+    main && safeUrl(main.affiliate_url) ? 'Affiliate link' : '',
+  ].filter(Boolean);
+  const buyBar = main && isNum(p.price_inr) ? `<aside class="buy-bar" id="buy-bar" aria-label="Price and store link">
+  <div class="bb-info">
+    <p class="bb-price"><b>${inrAuto(p.price_inr)}</b> on ${esc(storeText(p.price_store))}</p>
+    <p class="bb-meta">Seen ${fmtDate(p.price_date)}</p>
+  </div>
+  <div class="bb-act">
+    <a class="btn btn-buy" href="${esc(safeUrl(main.affiliate_url) || safeUrl(main.url))}" target="_blank" rel="nofollow sponsored noopener">View on ${esc(main.name)}<span class="sr-only"> (opens in a new tab)</span></a>
+    ${barNotes.length ? `<p class="bb-meta">${barNotes.join(' · ')}</p>` : ''}
+  </div>
+</aside>` : '';
   const buy = stores
     .map((s, i) => {
       const href = safeUrl(s.affiliate_url) || safeUrl(s.url);
@@ -721,6 +739,7 @@ ${similar.length ? `<section class="similar wrap" aria-labelledby="sim-title">
   <p class="sim-hint">₹ per 10 g protein: ${HINT.inr.toLowerCase()}. Protein per 100 kcal: ${HINT.p100.toLowerCase()}.</p>
   <ul class="mini-grid">${similar.map(miniCard).join('')}</ul>
 </section>` : ''}
+${buyBar}
 `;
 }
 

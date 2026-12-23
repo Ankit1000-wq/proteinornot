@@ -93,6 +93,7 @@ Products missing protein, kcal or price show "–" and always sort after ranked 
 - **Three key-number tiles:** Protein per 100 kcal (haldi), ₹ per 10 g protein, protein per serving. Each big number is a dotted-underline link to its source, with the working shown under it ("₹99 ÷ 15 g protein in pack × 10").
 - **Nutrition panel:** per 100 g / per serving table; every value links to `nutrition_url`; caption shows the checked date. Facts: diet, Jain (Yes / No / Not stated), pack, total protein in pack.
 - **Price panel:** big price (linked to `price_url`), store, date, MRP, per-unit price; pincode caveat; **Buy buttons**, Amazon.in first and filled, other stores outlined, with a note when a store's price may differ from the one shown (`affiliate_url` if set, else `url`; `rel="nofollow sponsored noopener"`); affiliate line.
+- **Sticky buy bar** (under 48em only): price, store and date seen, plus the main store button with "Price may differ", "Out of stock when checked" and "Affiliate link" where they apply. It hides while the full buy panel is on screen; without JS it stays visible.
 - "Report a correction" line, then **Similar products** (same category first, then nearest by ₹/10 g; 4 mini cards).
 - JSON-LD: `Product` (+ `Offer` in INR) and `BreadcrumbList`.
 

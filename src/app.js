@@ -1,6 +1,7 @@
 /* ProteinOrNot.in client script. No dependencies.
    - No forms collect data.
    - All pages: close the header menus on outside click or Escape.
+   - Product pages: hide the sticky buy bar while the buy panel is visible.
    - Long lists: show the first 10 rows with a "Show all" button. Every row stays in the HTML.
    - Homepage: filter, sort and search the server-rendered table; state lives in the URL. */
 (function () {
@@ -25,6 +26,16 @@
     closeMenus();
     open.querySelector('summary').focus();
   });
+
+  /* ---------- product page: hide the sticky buy bar while the full buy panel is on screen */
+
+  var buyBar = document.getElementById('buy-bar');
+  var buyPanel = document.querySelector('.panel-price .buy');
+  if (buyBar && buyPanel && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (entries) {
+      buyBar.classList.toggle('is-off', entries[entries.length - 1].isIntersecting);
+    }).observe(buyPanel);
+  }
 
   /* ---------- long lists: first 10, then "Show all" */
 
