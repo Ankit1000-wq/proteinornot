@@ -1,8 +1,68 @@
 /* ProteinOrNot.in client script. No dependencies.
-   - No forms collect data; the newsletter block is a static 'coming soon' note.
+   - No forms collect data.
+   - All pages: close the header menus on outside click or Escape.
+   - Long lists: show the first 10 rows with a "Show all" button. Every row stays in the HTML.
    - Homepage: filter, sort and search the server-rendered table; state lives in the URL. */
 (function () {
   'use strict';
+
+  /* ---------- header menus */
+
+  var menus = Array.prototype.slice.call(document.querySelectorAll('.nav-menu'));
+  function closeMenus(except) {
+    menus.forEach(function (m) { if (m !== except) m.open = false; });
+  }
+  menus.forEach(function (m) {
+    m.addEventListener('toggle', function () { if (m.open) closeMenus(m); });
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.nav-menu')) closeMenus();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var open = menus.filter(function (m) { return m.open; })[0];
+    if (!open) return;
+    closeMenus();
+    open.querySelector('summary').focus();
+  });
+
+  /* ---------- long lists: first 10, then "Show all" */
+
+  var FIRST = 10;          // rows shown before "Show all"
+  var COLLAPSE_OVER = 15;  // shorter lists are shown in full
+  var showAll = document.getElementById('show-all');
+  // Kept in history.state so Back returns to the expanded list.
+  var expanded = !!(history.state && history.state.all);
+
+  /** Hide rows past the first 10 when the list is long. Returns how many are visible. */
+  function collapse(list) {
+    var cut = !expanded && list.length > COLLAPSE_OVER;
+    list.forEach(function (r, i) { r.hidden = cut && i >= FIRST; });
+    showAll.hidden = !cut;
+    showAll.textContent = 'Show all ' + list.length + ' products';
+    return cut ? FIRST : list.length;
+  }
+
+  function onShowAll(getRows, render) {
+    showAll.addEventListener('click', function () {
+      expanded = true;
+      history.replaceState({ all: true }, '');
+      render();
+      var next = getRows()[FIRST];
+      var link = next && next.querySelector('a');
+      if (link) link.focus({ preventScroll: true });
+    });
+  }
+
+  var cmp = document.getElementById('cmp-table');
+  if (cmp && showAll) {
+    var cmpRows = Array.prototype.slice.call(cmp.tBodies[0].rows);
+    var renderCmp = function () { collapse(cmpRows); };
+    onShowAll(function () { return cmpRows; }, renderCmp);
+    renderCmp();
+  }
+
+  /* ---------- homepage table */
 
   var dataEl = document.getElementById('data');
   var table = document.getElementById('rank-table');
@@ -52,7 +112,8 @@
     return {
       q: u.get('q') || '',
       cat: (u.get('cat') || '').split(',').filter(Boolean),
-      diet: u.get('diet') || '',
+      // Ignore a diet that has no filter on the page (old links), so it can't hide everything.
+      diet: diets.some(function (d) { return d.value === u.get('diet'); }) ? u.get('diet') : '',
       max: isNum(max) && max > 0 && max < priceCeil ? max : null,
       store: u.get('store') || '',
       sort: SORTS[sort] ? sort : DEFAULT_SORT
@@ -91,7 +152,7 @@
     if (s.store) u.set('store', s.store);
     if (s.sort !== DEFAULT_SORT) u.set('sort', s.sort);
     var qs = u.toString();
-    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
   }
 
   /* ---------- filter + sort */
@@ -131,7 +192,6 @@
       var r = rows[p.id];
       if (!r) return;
       shownIds[p.id] = true;
-      r.hidden = false;
       r.querySelector('.rank').textContent = i + 1;
       frag.appendChild(r);
     });
@@ -140,8 +200,11 @@
       if (r && !shownIds[p.id]) { r.hidden = true; frag.appendChild(r); }
     });
     tbody.appendChild(frag);
+    var visible = collapse(shown.map(function (p) { return rows[p.id]; }).filter(Boolean));
 
-    el.count.textContent = 'Showing ' + shown.length + ' of ' + products.length + ' products';
+    el.count.textContent = shown.length === products.length
+      ? 'Showing ' + visible + ' of ' + products.length + ' products'
+      : shown.length + ' of ' + products.length + ' products match' + (visible < shown.length ? ', showing the first ' + visible : '');
     el.empty.hidden = shown.length > 0;
     table.hidden = shown.length === 0;
     el.caption.textContent = 'Products sorted by ' + SORTS[s.sort].label;
@@ -179,6 +242,8 @@
       update();
     });
   });
+
+  onShowAll(function () { return Array.prototype.slice.call(tbody.rows); }, function () { apply(readForm()); });
 
   function blank() { return { q: '', cat: [], diet: '', max: null, store: '', sort: DEFAULT_SORT }; }
 

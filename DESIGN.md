@@ -40,7 +40,7 @@ Loaded with one `<link>` from Google Fonts (`display=swap`), with system fallbac
 - **Body / data: Inter** (400 to 700), with `font-variant-numeric: tabular-nums` on every number column so digits line up.
   Fallback: `ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif`
 
-Scale (fluid with `clamp`): hero 2.7 to 5.6rem / page title 2 to 3.4rem / section 1.5 to 2.1rem / key-number tiles 2.8 to 4.2rem / body 1rem / labels 0.68 to 0.8rem uppercase, +0.05em tracking.
+Scale (fluid with `clamp`): hero 2.7 to 5.6rem / page title 2 to 3.4rem / section 1.5 to 2.1rem / key-number tiles 2.8 to 4.2rem / body 1rem / small text and labels never under 0.8125rem (13px).
 
 ## 4. Logo / wordmark
 
@@ -54,18 +54,21 @@ Pure inline SVG + text, no image files (`wordmark()` in `templates.mjs`):
 
 ## 5. Homepage layout (mobile-first)
 
-1. **Header:** wordmark plus a pill nav (Rankings · Per ₹ · Snacks · Veg · Method). On mobile the nav wraps under the logo as a horizontal scroll row; the current page is an ink-filled pill.
+1. **Header:** wordmark plus three items: **Categories** (menu of all 11 category pages), **Rankings** (menu: all products + the 4 ranking pages) and **How it works**. Menus are `<details>`, so they work without JS; `app.js` adds outside-click and Escape to close. On phones the menu panel spans the page width. The current section is an ink-filled pill.
 2. **Hero** on a dotted label-paper grid: kicker → **"High protein? *Or not.*"** (the *Or not.* in chilli italic with a haldi highlighter swipe) → one-line explainer naming the two metrics → CTAs. Next to it, 4 sticker stat cards (products tracked, categories, lowest ₹/10 g, highest g/100 kcal). Under it, a **legend** explaining the two metrics and their bar colours (green = protein per 100 kcal, haldi = ₹ per 10 g).
-3. **Best protein per ₹ this week:** top 5 by `inr_per_10g_protein`. A list of cards with a bar chart: bar length = ₹ per 10 g (literal, so "shorter bar = fewer rupees"). #1 gets a haldi fill and an ink rank disc.
+3. **Best protein per ₹:** top 5 by `inr_per_10g_protein`, with the date the prices were seen (from `price_date`, never "this week"). A list of cards with a bar chart: bar length = ₹ per 10 g. #1 gets a haldi fill and an ink rank disc.
 4. **All products:**
-   - Filter box (JS only; hidden for no-JS): search + sort always visible; a `<details>` "Filters" drawer (open by default on ≥60em or when the URL has filters) with category chips (multi-select, with counts), diet chips (All/Veg/Egg/Non-veg), max-pack-price slider (shows "Any" / "up to ₹X"), and a store select. An "N on" badge shows active filters.
+   - Filter box (JS only; hidden for no-JS): search + sort always visible; a `<details>` "Filters" drawer (open by default on ≥60em or when the URL has filters) with category chips (multi-select, with counts), diet chips (only diets that have products; left out when there is just one), max-pack-price slider (shows "Any" / "up to ₹X"), and a store select. An "N on" badge shows active filters.
    - Live result count (`aria-live`).
    - Ranking table, server-rendered and sorted by ₹/10 g ascending, so it works without JS.
+   - Lists over 15 rows show the first 10 plus a "Show all N products" button (same rule on category and ranking pages). Every row stays in the HTML for search engines and no-JS visitors.
    - Empty state with a reset button.
-5. **Newsletter box** ("The Protein Ledger"), then "More rankings" pill links to the SEO pages.
+5. "More rankings" pill links to the SEO pages.
 6. **Footer:** wordmark, data-updated date, ranking links, Method, Disclaimer, **Report a correction** (mailto placeholder), affiliate disclosure line, "not affiliated / not advice".
 
 URL state: `?q=&cat=bar,makhana&diet=veg&max=200&store=Amazon&sort=p100`. Defaults are omitted, so links stay clean. The app uses `history.replaceState`, so filter changes don't spam the back button.
+
+**Direction hints.** Both metrics always carry a plain hint (`HINT` in `templates.mjs`): "Lower = costs less" for ₹ per 10 g protein, "Higher = more protein" for protein per 100 kcal.
 
 ## 6. Table vs cards
 
@@ -86,10 +89,10 @@ Products missing protein, kcal or price show "–" and always sort after ranked 
 ## 7. Product detail page
 
 - Breadcrumb → kicker (category) → brand (small) + product name (big) → diet mark, Jain tag (only if the label says so), pack tag → **rank pills** ("#2 of 3 protein bars by ₹ per 10 g protein", "#1 of 3 … by protein per 100 kcal").
-- **Data note** (haldi-soft, thick left rule) appears when `flags` or `notes` exist.
+- **Data note** (haldi-soft, thick left rule) sits below the nutrition and price panels when `flags` or `notes` exist. Out-of-stock flags are also repeated next to the buy buttons.
 - **Three key-number tiles:** Protein per 100 kcal (haldi), ₹ per 10 g protein, protein per serving. Each big number is a dotted-underline link to its source, with the working shown under it ("₹99 ÷ 15 g protein in pack × 10").
 - **Nutrition panel:** per 100 g / per serving table; every value links to `nutrition_url`; caption shows the checked date. Facts: diet, Jain (Yes / No / Not stated), pack, total protein in pack.
-- **Price panel:** big price (linked to `price_url`), store, date, MRP, per-unit price; pincode caveat; **Buy buttons** (`affiliate_url` if set, else `url`; `rel="nofollow sponsored noopener"`); affiliate line.
+- **Price panel:** big price (linked to `price_url`), store, date, MRP, per-unit price; pincode caveat; **Buy buttons**, Amazon.in first and filled, other stores outlined, with a note when a store's price may differ from the one shown (`affiliate_url` if set, else `url`; `rel="nofollow sponsored noopener"`); affiliate line.
 - "Report a correction" line, then **Similar products** (same category first, then nearest by ₹/10 g; 4 mini cards).
 - JSON-LD: `Product` (+ `Offer` in INR) and `BreadcrumbList`.
 
@@ -117,7 +120,7 @@ Dotted paper background, sticker shadows, product name clamped to 3 lines. The p
 
 ## 9. SEO ranking page template
 
-Breadcrumb → kicker ("Ranking · N products · updated <date>") → H1 → one-paragraph factual intro → "Sorted by …" pill → **ordered list of cards**: big rank number, brand/name link, meta line (diet, category, pack, price, store, date, secondary metric), bar, big primary metric → **"How this list is made"** dashed box (inclusion rule + formula + link to Method + correction link) → newsletter → links to the other rankings. JSON-LD `ItemList`. The first item gets the haldi-soft "sticker" treatment.
+Breadcrumb → kicker ("Ranking · N products · updated <date>") → H1 → one-paragraph factual intro → "Sorted by …" pill → **ordered list of cards**: big rank number, brand/name link, meta line (diet, category, pack, price, store, date, secondary metric), bar, big primary metric → **"How this list is made"** dashed box (inclusion rule + formula + link to Method + correction link) → links to the other rankings. JSON-LD `ItemList`. The first item gets the haldi-soft "sticker" treatment.
 
 Pages and rules (built in `build.mjs`; only products with protein, kcal and price):
 
@@ -130,7 +133,7 @@ Pages and rules (built in `build.mjs`; only products with protein, kcal and pric
 
 ## 10. Newsletter box
 
-An ink block with a haldi circle peeking from the top-right corner. Kicker "Newsletter", title **The Protein Ledger**, one-line promise, then a rounded email input + haldi "Subscribe" button. `<form action="#">` with `<!-- TODO: connect real newsletter provider -->`. JS intercepts submit, validates, and shows "Thanks, coming soon! … nothing was sent or stored." in a `role="status"` line. Nothing is sent.
+Removed: there is no signup yet. Add it back only with a real provider.
 
 ## 11. Components and tokens
 
@@ -138,7 +141,7 @@ An ink block with a haldi circle peeking from the top-right corner. Kicker "News
 - Buttons ≥ 44px tall; chips ≥ 38px with a full-size invisible input for tap area.
 - Focus: 3px blue outline everywhere (haldi on dark surfaces). There is a skip link.
 - Motion: tiny lift on hover; everything disabled under `prefers-reduced-motion`.
-- Print: hides nav, filters, newsletter and buy buttons.
+- Print: hides nav, filters, the show-all button and buy buttons.
 
 ## 12. Performance
 
@@ -148,5 +151,5 @@ No framework, no external JS. One CSS file (~31 KB unminified, ~6 KB gzipped), o
 
 - `corrections@proteinornot.in` mailbox (`CORRECTIONS_MAILTO` in `templates.mjs`).
 - Affiliate disclosure wording (`AFFILIATE_LINE`).
-- Newsletter provider (form in `newsletterBox()`, handler in `app.js`).
+- Newsletter provider (the placeholder box was removed).
 - Possible later: dark mode (tokens are already centralised), product images (`image` field is unused in v1).

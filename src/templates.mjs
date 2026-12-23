@@ -61,6 +61,9 @@ export const SORTS = {
   pserv: { key: 'protein_serving', dir: -1, label: 'Protein per serving (high to low)' },
 };
 
+// Which direction is which, in plain words. Shown next to both metrics everywhere.
+export const HINT = { inr: 'Lower = costs less', p100: 'Higher = more protein' };
+
 export const SEO_PAGES = [
   { slug: 'cheapest-protein-per-rupee', short: 'Cheapest protein per ₹' },
   { slug: 'best-high-protein-snacks-india', short: 'High-protein snacks' },
@@ -99,6 +102,13 @@ export function fmtDate(iso) {
 
 const json = (o) =>
   JSON.stringify(o).replace(/</g, "\\u003c").replace(/[\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16));
+
+/** Date(s) the prices in a list were seen: "19 Oct 2026", or "1 Oct 2026 to 19 Oct 2026" when they differ. */
+function priceDates(list) {
+  const d = [...new Set(list.map((p) => p.price_date).filter(Boolean))].sort();
+  if (!d.length) return '';
+  return d.length === 1 ? fmtDate(d[0]) : `${fmtDate(d[0])} to ${fmtDate(d[d.length - 1])}`;
+}
 
 /** A value wrapped in a link to its source. Missing source -> plain value with a marker. */
 function src(url, inner, what) {
@@ -170,6 +180,20 @@ export const JAIN_NOTE = 'Jain-friendly is our reading of the printed ingredient
 
 /* ----------------------------------------------------------------- layout */
 
+/** Header menu. <details> menus work without JS; app.js only adds outside-click and Escape to close. */
+function siteNav(currentPath) {
+  const link = ([href, label]) => `<li><a href="${href}"${href === currentPath ? ' aria-current="page"' : ''}>${esc(label)}</a></li>`;
+  const menu = (label, items) => {
+    const on = items.some(([href]) => href === currentPath && href !== '/');
+    return `<li class="nav-group"><details class="nav-menu" name="site-menu"><summary${on ? ' class="is-current"' : ''}>${label}</summary><ul class="nav-panel">${items.map(link).join('')}</ul></details></li>`;
+  };
+  return (
+    menu('Categories', Object.entries(CATEGORY_PAGES).map(([c, d]) => [categoryPath(c), d.nav])) +
+    menu('Rankings', [['/', 'All products'], ...SEO_PAGES.map((p) => [`/${p.slug}/`, p.short])]) +
+    link(['/method/', 'How it works'])
+  );
+}
+
 export function layout({
   title,
   description = '',
@@ -186,15 +210,7 @@ export function layout({
   const ld = (Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [])
     .map((o) => `<script type="application/ld+json">${json(o)}</script>`)
     .join('\n');
-  const nav = [
-    ['/', 'Rankings'],
-    ['/cheapest-protein-per-rupee/', 'Per ₹'],
-    ['/best-high-protein-snacks-india/', 'Snacks'],
-    ['/high-protein-veg-foods/', 'Veg'],
-    ['/method/', 'Method'],
-  ]
-    .map(([href, label]) => `<li><a href="${href}"${href === canonicalPath ? ' aria-current="page"' : ''}>${label}</a></li>`)
-    .join('');
+  const nav = siteNav(canonicalPath);
 
   return `<!doctype html>
 <html lang="en-IN" class="no-js">
@@ -233,7 +249,7 @@ ${ld}
 <header class="site-header">
   <div class="wrap header-inner">
     <a class="logo" href="/" aria-label="ProteinOrNot.in, home">${wordmark()}</a>
-    <nav class="site-nav" aria-label="Main"><ul>${nav}</ul></nav>
+    <nav class="site-nav" aria-label="Main"><ul class="nav-top">${nav}</ul></nav>
   </div>
 </header>
 <main id="main">
@@ -285,18 +301,6 @@ function footer(generated) {
 }
 
 /* --------------------------------------------------------------- pieces */
-
-function newsletterBox() {
-  // No email is collected anywhere on this site. Swap this for a real signup only after a provider is chosen.
-  return `<section class="newsletter" aria-labelledby="nl-title">
-  <div class="nl-inner">
-    <p class="kicker">Newsletter</p>
-    <h2 id="nl-title">The Protein Ledger: coming soon</h2>
-    <p>A short weekly note on new products and price changes in ₹ per 10 g protein is planned. There is no signup yet, and this site does not collect email addresses.</p>
-    <p class="nl-fine">Until then, follow changes on <a href="${REPO_URL}/commits/main" target="_blank" rel="noopener">GitHub</a> or check the “data updated” date in the footer.</p>
-  </div>
-</section>`;
-}
 
 function seoLinks(currentSlug = '') {
   return `<section class="more-rankings wrap" aria-labelledby="more-title">
@@ -367,27 +371,28 @@ export function compareTable(list, { caption = '', sortNote = 'inr' } = {}) {
       <th scope="row" class="t-prod"><a href="/p/${esc(p.id)}/"><span class="p-brand">${esc(p.brand)}</span> ${esc(p.name)}</a><span class="t-meta">${dietBadge(p.veg, { compact: true })} ${esc(catName(p.category))} · ${esc(p.pack_size)}</span></th>
       <td class="t-num" data-label="Pack price">${inrAuto(p.price_inr) ?? DASH}<span class="t-sub">${esc(p.price_store)}, ${fmtDate(p.price_date)}</span></td>
       <td class="t-num" data-label="Protein / serving">${isNum(p.protein_serving) ? `${g(p.protein_serving)} g` : DASH}</td>
-      <td class="t-num${sortNote === 'p100' ? ' t-sorted' : ''}" data-label="Protein / 100 kcal">${isNum(p.protein_per_100kcal) ? `${g(p.protein_per_100kcal)} g` : DASH}</td>
-      <td class="t-num${sortNote === 'inr' ? ' t-sorted' : ''}" data-label="₹ / 10 g protein">${inr(p.inr_per_10g_protein, 2) ?? DASH}</td>
+      <td class="t-num${sortNote === 'p100' ? ' t-sorted' : ''}" data-hint="${HINT.p100}" data-label="Protein / 100 kcal">${isNum(p.protein_per_100kcal) ? `${g(p.protein_per_100kcal)} g` : DASH}</td>
+      <td class="t-num${sortNote === 'inr' ? ' t-sorted' : ''}" data-hint="${HINT.inr}" data-label="₹ / 10 g protein">${inr(p.inr_per_10g_protein, 2) ?? DASH}</td>
     </tr>`
     )
     .join('');
   return `<div class="cmp-wrap">
-  <table class="cmp-table">
+  <table class="cmp-table" id="cmp-table">
     ${caption ? `<caption>${esc(caption)}</caption>` : ''}
     <thead><tr>
       <th scope="col" class="t-rank">#</th>
       <th scope="col">Product</th>
       <th scope="col" class="t-num">Pack price</th>
       <th scope="col" class="t-num">Protein per serving</th>
-      <th scope="col" class="t-num">Protein per 100 kcal</th>
-      <th scope="col" class="t-num">₹ per 10 g protein</th>
+      <th scope="col" class="t-num">Protein per 100 kcal<small class="th-hint">${HINT.p100}</small></th>
+      <th scope="col" class="t-num">₹ per 10 g protein<small class="th-hint">${HINT.inr}</small></th>
     </tr></thead>
     <tbody>
     ${rows}
     </tbody>
   </table>
-</div>`;
+</div>
+<p class="show-all js-only"><button type="button" class="btn btn-ink" id="show-all" hidden></button></p>`;
 }
 
 /** Visible Q&A block. items: [{q, a}] where a is safe HTML. */
@@ -410,8 +415,8 @@ function topFive(products) {
   const max = Math.max(...top.map((p) => p.inr_per_10g_protein));
   return `<section class="top5 wrap" aria-labelledby="top5-title">
   <div class="section-head">
-    <h2 id="top5-title" class="section-title">Best protein per ₹ this week</h2>
-    <p class="section-sub">Rupees you pay for 10 g of protein, at the price seen. Shorter bar = fewer rupees.</p>
+    <h2 id="top5-title" class="section-title">Best protein per ₹</h2>
+    <p class="section-sub">Rupees you pay for 10 g of protein. ${HINT.inr}. Prices seen ${priceDates(top)}.</p>
   </div>
   <ol class="top5-list">
     ${top
@@ -443,8 +448,8 @@ function rankRow(p, i, maxes) {
     <span class="p-meta">${dietBadge(p.veg, { compact: true })}${p.jain === true ? '<span class="tag tag-jain tag-sm" title="Jain-friendly, based on ingredient list">Jain*</span>' : ''}<span class="p-pack">${esc(p.pack_size)}</span><span class="p-cat-m">${esc(catName(p.category))}</span></span>
   </th>
   <td class="c-cat" role="cell">${esc(catName(p.category))}</td>
-  <td class="c-p100 c-num" role="cell" data-label="Protein / 100 kcal">${p100 ? `<span class="num">${p100}<small> g</small></span>` : DASH}${metricBar(p.protein_per_100kcal, maxes.p100, 'bar-p100')}</td>
-  <td class="c-inr c-num" role="cell" data-label="₹ / 10 g protein">${per10 ? `<span class="num">${per10}</span>` : DASH}${metricBar(p.inr_per_10g_protein, maxes.inr, 'bar-inr')}</td>
+  <td class="c-p100 c-num" role="cell" data-hint="${HINT.p100}" data-label="Protein / 100 kcal">${p100 ? `<span class="num">${p100}<small> g</small></span>` : DASH}${metricBar(p.protein_per_100kcal, maxes.p100, 'bar-p100')}</td>
+  <td class="c-inr c-num" role="cell" data-hint="${HINT.inr}" data-label="₹ / 10 g protein">${per10 ? `<span class="num">${per10}</span>` : DASH}${metricBar(p.inr_per_10g_protein, maxes.inr, 'bar-inr')}</td>
   <td class="c-pserv c-num" role="cell" data-label="Protein / serving">${pserv ? `${pserv} g${isNum(p.serving_g) ? `<small class="sub"> in ${g(p.serving_g)} g</small>` : ''}` : DASH}</td>
   <td class="c-price c-num" role="cell" data-label="Pack price">${inrAuto(p.price_inr) ?? DASH}<small class="sub">${esc(p.price_store)}</small><span class="sr-only">Stores: ${esc([...stores].join(', '))}</span></td>
 </tr>`;
@@ -456,6 +461,8 @@ export function homePage(products, meta = {}) {
   const maxes = { p100: maxOf(products, 'protein_per_100kcal'), inr: maxOf(products, 'inr_per_10g_protein') };
   const cats = Object.keys(CATEGORIES).filter((c) => products.some((p) => p.category === c));
   const stores = [...new Set(products.flatMap((p) => [p.price_store, ...(p.stores || []).map((s) => s.name)]).filter(Boolean))].sort();
+  // Only offer diet choices that have products; with a single diet the filter is left out.
+  const diets = [['veg', 'Veg'], ['egg', 'Egg'], ['non-veg', 'Non-veg']].filter(([v]) => products.some((p) => p.veg === v));
   const maxPrice = Math.max(50, Math.ceil(maxOf(products, 'price_inr') / 50) * 50);
   const cheapest = sortBy(ranked, 'inr')[0];
   const densest = sortBy(ranked, 'p100')[0];
@@ -480,8 +487,7 @@ export function homePage(products, meta = {}) {
     <div class="hero-copy">
       <p class="kicker">High protein? <span class="kicker-or">Or not.</span> Packaged food in India, by the numbers</p>
       <h1 class="hero-title hero-title-seo">Protein per Rupee<br><span class="hero-or">in India</span></h1>
-      <p class="hero-answer">ProteinOrNot.in compares ${products.length} packaged foods sold in India by <strong>protein per rupee</strong>: how many rupees 10 g of protein costs, using the protein printed on each label and the price seen on a named store.</p>
-      <p class="hero-lede">Every product gets two numbers: <strong>grams of protein per 100 kcal</strong> and <strong>rupees per 10 g of protein</strong>. Sorted, sourced, shareable.</p>
+      <p class="hero-answer">Compare ${products.length} packaged foods by <strong>protein per rupee</strong>, using the protein printed on each label and a dated store price.</p>
       <p class="hero-cta"><a class="btn btn-ink" href="#rankings">See the rankings</a> <a class="btn btn-ghost" href="/method/">How we calculate</a></p>
     </div>
     <dl class="hero-stats">
@@ -534,14 +540,14 @@ ${categoryLinks(products)}
               .join('')}
           </div>
         </fieldset>
-        <fieldset class="f-field f-diet">
+        ${diets.length > 1 ? `<fieldset class="f-field f-diet">
           <legend>Diet</legend>
           <div class="chips">
-            ${[['', 'All'], ['veg', 'Veg'], ['egg', 'Egg'], ['non-veg', 'Non-veg']]
+            ${[['', 'All'], ...diets]
               .map(([v, l]) => `<label class="chip"><input type="radio" name="diet" value="${v}"${v === '' ? ' checked' : ''}><span>${l}</span></label>`)
               .join('')}
           </div>
-        </fieldset>
+        </fieldset>` : ''}
         <div class="f-field f-budget">
           <label for="f-max">Max pack price <output id="f-max-out" for="f-max">Any</output></label>
           <input id="f-max" name="max" type="range" min="0" max="${maxPrice}" step="10" value="${maxPrice}">
@@ -567,8 +573,8 @@ ${categoryLinks(products)}
           <th scope="col" class="c-rank" role="columnheader"><span aria-hidden="true">#</span><span class="sr-only">Position</span></th>
           <th scope="col" class="c-prod" role="columnheader">Product</th>
           <th scope="col" class="c-cat" role="columnheader">Category</th>
-          <th scope="col" class="c-p100 c-num" role="columnheader" aria-sort="none"><button type="button" class="sort-btn" data-sort="p100">Protein<small>per 100 kcal</small></button></th>
-          <th scope="col" class="c-inr c-num" role="columnheader" aria-sort="ascending"><button type="button" class="sort-btn" data-sort="inr">₹<small>per 10 g protein</small></button></th>
+          <th scope="col" class="c-p100 c-num" role="columnheader" aria-sort="none"><button type="button" class="sort-btn" data-sort="p100">Protein<small>per 100 kcal</small><small class="th-hint">${HINT.p100}</small></button></th>
+          <th scope="col" class="c-inr c-num" role="columnheader" aria-sort="ascending"><button type="button" class="sort-btn" data-sort="inr">₹<small>per 10 g protein</small><small class="th-hint">${HINT.inr}</small></button></th>
           <th scope="col" class="c-pserv c-num" role="columnheader" aria-sort="none"><button type="button" class="sort-btn" data-sort="pserv">Protein<small>per serving</small></button></th>
           <th scope="col" class="c-price c-num" role="columnheader" aria-sort="none"><button type="button" class="sort-btn" data-sort="price">Price<small>pack, store</small></button></th>
         </tr>
@@ -578,6 +584,7 @@ ${categoryLinks(products)}
       </tbody>
     </table>
   </div>
+  <p class="show-all js-only"><button type="button" class="btn btn-ink" id="show-all" hidden></button></p>
   <div class="empty" id="empty" hidden>
     <p><b>No products match these filters.</b> Try a higher budget or fewer categories.</p>
     <button type="button" class="btn btn-ghost btn-sm" id="empty-reset">Reset filters</button>
@@ -585,7 +592,6 @@ ${categoryLinks(products)}
   <p class="table-note">– means the value is not yet verified. Jain* = Jain-friendly based on the printed ingredient list only, not a certification. Values are as printed by brands, not lab tested. Tap a product for label values, sources and dates.</p>
 </section>
 
-<div class="wrap">${newsletterBox()}</div>
 ${seoLinks()}
 <script type="application/json" id="data">${json(embedded)}</script>
 `;
@@ -608,12 +614,12 @@ export function productPage(p, all) {
 
   const tiles = [];
   tiles.push(`<div class="tile tile-p100">
-    <p class="tile-label">Protein per 100 kcal</p>
+    <p class="tile-label">Protein per 100 kcal <small>${HINT.p100}</small></p>
     <p class="tile-num">${isNum(p.protein_per_100kcal) ? src(nutUrl, `${g(p.protein_per_100kcal)}<small> g</small>`, 'nutrition label') : DASH}</p>
     <p class="tile-calc">${isNum(p.protein_per_100kcal) ? `${g(protein)} g protein ÷ ${g(kcal)} kcal × 100, ${basisLabel}` : 'Needs both protein and energy values'}</p>
   </div>`);
   tiles.push(`<div class="tile tile-inr">
-    <p class="tile-label">₹ per 10 g protein</p>
+    <p class="tile-label">₹ per 10 g protein <small>${HINT.inr}</small></p>
     <p class="tile-num">${isNum(p.inr_per_10g_protein) ? src(priceUrl, inr(p.inr_per_10g_protein, 2), 'price listing') : DASH}</p>
     <p class="tile-calc">${isNum(p.inr_per_10g_protein) && isNum(p._total_protein_g) ? `${inrAuto(p.price_inr)} ÷ ${g(p._total_protein_g)} g protein in pack × 10` : 'Needs price and protein per pack'}</p>
   </div>`);
@@ -634,11 +640,19 @@ export function productPage(p, all) {
     return `<tr><th scope="row">${label}</th><td>${cell(v100)}</td><td>${cell(vS)}</td></tr>`;
   };
 
-  const buy = (p.stores || [])
-    .map((s) => {
+  // Amazon.in first when listed, as the filled button; other stores follow as outlined buttons.
+  const stores = [...(p.stores || [])].filter((s) => safeUrl(s.affiliate_url) || safeUrl(s.url)).sort((a, b) => (b.name === 'Amazon.in') - (a.name === 'Amazon.in'));
+  const storeText = (n) => (n === 'Brand site' ? 'the brand site' : n);
+  const otherStore = stores.find((s) => s.name !== p.price_store);
+  const buyNotes = [
+    ...flags.filter((f) => /out of stock|sold out/i.test(f)),
+    otherStore && isNum(p.price_inr) ? `The price above was seen on ${storeText(p.price_store)}. The price on ${storeText(otherStore.name)} may differ.` : '',
+  ].filter(Boolean);
+  const buy = stores
+    .map((s, i) => {
       const href = safeUrl(s.affiliate_url) || safeUrl(s.url);
       if (!href) return '';
-      return `<a class="btn btn-buy" href="${esc(href)}" target="_blank" rel="nofollow sponsored noopener">View on ${esc(s.name)} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>`;
+      return `<a class="btn${i === 0 ? ' btn-buy' : ''}" href="${esc(href)}" target="_blank" rel="nofollow sponsored noopener">View on ${esc(s.name)} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>`;
     })
     .filter(Boolean)
     .join('');
@@ -659,12 +673,6 @@ export function productPage(p, all) {
     <p class="product-badges">${dietBadge(p.veg)}${jainBadge(p.jain)}<span class="tag">${esc(p.pack_size)}</span></p>
     ${rankBits.length ? `<ul class="rank-pills" aria-label="Rank in category">${rankBits.join('')}</ul>` : ''}
   </header>
-
-  ${flags.length || p.notes ? `<aside class="flag-note" aria-label="Data notes">
-    <p><b>Notes on this data.</b> How some values on this page were sourced or calculated:</p>
-    ${flags.length ? `<ul>${flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
-    ${p.notes ? `<p>${esc(p.notes)}</p>` : ''}
-  </aside>` : ''}
 
   <section class="tiles" aria-label="Key numbers">${tiles.join('')}</section>
 
@@ -694,15 +702,23 @@ export function productPage(p, all) {
       <p class="price-meta">On <b>${esc(p.price_store)}</b>, ${fmtDate(p.price_date)}${isNum(p.mrp_inr) && p.mrp_inr !== p.price_inr ? ` · MRP ${src(priceUrl, inrAuto(p.mrp_inr), 'price listing')}` : ''}${isNum(p.units) && p.units > 1 && isNum(p.price_per_unit_inr) ? ` · ${inr(p.price_per_unit_inr, 2)} per unit` : ''}</p>
       <p class="price-fine">Prices change often and vary by city and pincode. The ranking uses this price.</p>
       ${buy ? `<div class="buy">${buy}</div>` : ''}
+      ${buyNotes.length ? `<p class="buy-note">${buyNotes.map(esc).join(' ')}</p>` : ''}
       <p class="price-fine">${esc(AFFILIATE_LINE)} <a href="/disclosure/">Disclosure</a>.</p>
     </section>
   </div>
+
+  ${flags.length || p.notes ? `<aside class="flag-note" aria-label="Data notes">
+    <p><b>Notes on this data.</b> How some values on this page were sourced or calculated:</p>
+    ${flags.length ? `<ul>${flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+    ${p.notes ? `<p>${esc(p.notes)}</p>` : ''}
+  </aside>` : ''}
 
   <p class="product-foot">Spotted a different number on the pack? ${corrLink(p)} and we will re-check it. Values are as printed by the brand, not lab tested. See <a href="/method/">how we calculate</a>.</p>
 </article>
 
 ${similar.length ? `<section class="similar wrap" aria-labelledby="sim-title">
   <h2 id="sim-title" class="section-title">Similar products</h2>
+  <p class="sim-hint">₹ per 10 g protein: ${HINT.inr.toLowerCase()}. Protein per 100 kcal: ${HINT.p100.toLowerCase()}.</p>
   <ul class="mini-grid">${similar.map(miniCard).join('')}</ul>
 </section>` : ''}
 `;
@@ -752,7 +768,7 @@ function rankingQa(slug, list, generated) {
   return qa.slice(0, 5);
 }
 
-export function seoPage({ slug, title, h1, intro, products, explainer, metric = 'p100', generated = '' }) {
+export function seoPage({ slug, title, h1, intro, lede = intro, products, explainer, metric = 'p100', generated = '' }) {
   const primary = metric === 'inr' ? 'inr' : 'p100';
   const list = sortBy(products.filter(hasMetrics), primary);
 
@@ -762,7 +778,7 @@ export function seoPage({ slug, title, h1, intro, products, explainer, metric = 
   <header class="seo-head">
     <p class="kicker">Ranking · ${list.length} product${list.length === 1 ? '' : 's'}${generated ? ` · updated ${fmtDate(generated)}` : ''}</p>
     <h1 class="page-title">${esc(h1)}</h1>
-    <p class="lede">${esc(intro)}</p>
+    <p class="lede">${esc(lede)}</p>
     <p class="seo-sortnote">Sorted by <b>${esc(SORTS[primary].label)}</b>.</p>
   </header>
   ${compareTable(list, { caption: `${h1}. Sorted by ${SORTS[primary].label}.`, sortNote: primary })}
@@ -773,7 +789,6 @@ export function seoPage({ slug, title, h1, intro, products, explainer, metric = 
   </aside>
   ${qaSection(rankingQa(slug, list, generated), { id: 'rank-qa' })}
 </article>
-<div class="wrap">${newsletterBox()}</div>
 ${categoryLinks(products)}
 ${seoLinks(slug)}
 `;
@@ -791,9 +806,8 @@ export function categoryPage(cat, products, { generated = '' } = {}) {
   const n = inCat.length;
   const name = catName(cat);
 
-  const answer = `This page compares ${n} ${esc(d.noun)} sold in India, sorted by protein per rupee (₹ per 10 g protein), using the protein printed on each label and the price seen.${
-    top ? ` The lowest ₹ per 10 g protein here is ${plink(top)} at ${inr(top.inr_per_10g_protein, 2)}.` : ''
-  }${dense && (!top || dense.id !== top.id) ? ` The most protein per 100 kcal is ${plink(dense)} at ${g(dense.protein_per_100kcal)} g.` : ''}`;
+  // The lowest-₹ and highest-protein products are named in the questions below the list.
+  const answer = `${n} ${esc(d.noun)} sold in India, compared by the protein on the label and a dated store price.`;
 
   const qa = [];
   if (top) qa.push({ q: `Which of these ${d.noun} has the lowest ₹ per 10 g protein?`, a: `${plink(top)}, at ${inr(top.inr_per_10g_protein, 2)} per 10 g protein (${inrAuto(top.price_inr)} for ${esc(top.pack_size)} on ${esc(top.price_store)}, ${fmtDate(top.price_date)}).` });
@@ -813,7 +827,6 @@ export function categoryPage(cat, products, { generated = '' } = {}) {
   ${compareTable(list, { caption: `${name} sold in India, sorted by ₹ per 10 g protein (low to high).`, sortNote: 'inr' })}
   ${qaSection(qa, { id: 'cat-qa' })}
 </article>
-<div class="wrap">${newsletterBox()}</div>
 ${categoryLinks(products, cat)}
 ${seoLinks()}
 `;

@@ -90,6 +90,7 @@ function write(rel, content) {
 
 const page = (dir, opts) => write(path.join(dir, 'index.html'), T.layout(opts));
 
+// intro = meta description; lede = the shorter line shown on the page.
 function seoDefs(products, year) {
   const ranked = products.filter(T.hasMetrics);
   const unitPrice = (p) => (p.units > 1 && isNum(p.price_per_unit_inr) ? p.price_per_unit_inr : p.price_inr);
@@ -99,6 +100,7 @@ function seoDefs(products, year) {
       title: `High-Protein Snacks in India (${year}): Protein per 100 kcal`,
       h1: 'High-protein snacks in India, ranked by protein per 100 kcal',
       intro: 'Protein bars, chips, makhana and cookies sold in India, sorted by grams of protein per 100 kcal, with ₹ per 10 g protein shown alongside.',
+      lede: 'Protein bars, chips, makhana and cookies sold in India, compared by label values.',
       metric: 'p100',
       products: ranked.filter((p) => ['chips-snacks', 'makhana', 'bar', 'cookies'].includes(p.category)),
       explainer: [
@@ -111,6 +113,7 @@ function seoDefs(products, year) {
       title: `Cheapest Protein per Rupee in India (${year})`,
       h1: 'Cheapest protein per rupee: ₹ per 10 g protein',
       intro: 'Every product we track, sorted by what you pay for 10 g of protein at the price seen. Lower number means fewer rupees per gram of protein.',
+      lede: 'Every product we track, sorted by what you pay for 10 g of protein.',
       metric: 'inr',
       products: ranked,
       explainer: [
@@ -123,6 +126,7 @@ function seoDefs(products, year) {
       title: `Protein Bars Under ₹100 in India (${year}), Ranked`,
       h1: 'Protein bars under ₹100, ranked by protein per 100 kcal',
       intro: 'Protein bars that cost ₹100 or less per bar at the price seen, sorted by grams of protein per 100 kcal. Multi-packs are compared per bar.',
+      lede: 'Bars that cost ₹100 or less each at the price seen. Multi-packs are compared per bar.',
       metric: 'p100',
       products: ranked.filter((p) => p.category === 'bar' && isNum(unitPrice(p)) && unitPrice(p) <= 100),
       explainer: [
@@ -135,6 +139,7 @@ function seoDefs(products, year) {
       title: `High-Protein Vegetarian Foods in India (${year})`,
       h1: 'High-protein vegetarian foods, ranked by protein per 100 kcal',
       intro: 'Packaged foods marked vegetarian (green dot) on the pack, sorted by grams of protein per 100 kcal. Egg products are not included.',
+      lede: 'Packaged foods marked vegetarian (green dot) on the pack. Egg products are not included.',
       metric: 'p100',
       products: ranked.filter((p) => p.veg === 'veg'),
       explainer: [
