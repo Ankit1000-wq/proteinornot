@@ -443,7 +443,7 @@ export function productList(list, { sort = 'inr', limit = 0, caption = '' } = {}
     <div class="f-top">
       <label class="sr-only" for="f-q">Search products</label>
       <input id="f-q" name="q" type="search" placeholder="Search paneer, whey, Yoga Bar…" autocomplete="off" enterkeyhint="search">
-      ${diets.has('veg') ? `<label class="toggle"><input type="checkbox" id="f-veg"><span><span aria-hidden="true">${dietBadge('veg', { compact: true })}</span>Veg only</span></label>` : ''}
+      ${diets.size > 1 && diets.has('veg') ? `<label class="toggle"><input type="checkbox" id="f-veg"><span><span aria-hidden="true">${dietBadge('veg', { compact: true })}</span>Veg only</span></label>` : ''}
       <button type="button" class="f-open" id="f-open" aria-haspopup="dialog" aria-controls="f-sheet">${FILTER_SVG}<span class="f-open-txt">Filters</span><span class="f-active" id="f-active"></span></button>
     </div>
     <fieldset class="seg">
@@ -463,14 +463,14 @@ export function productList(list, { sort = 'inr', limit = 0, caption = '' } = {}
               ${cats.map((c) => `<label class="chip"><input type="checkbox" name="cat" value="${c}"><span>${esc(catName(c))} <small>${countIn(list, c)}</small></span></label>`).join('')}
             </div>
           </fieldset>` : ''}
-          <fieldset class="f-field">
+          ${diets.size > 1 ? `<fieldset class="f-field">
             <legend>Diet</legend>
             <div class="chips">
-              ${[['', 'All'], ['veg', 'Veg'], ['egg', 'Egg'], ['non-veg', 'Non-veg']]
+              ${[['', 'All'], ...[['veg', 'Veg'], ['egg', 'Egg'], ['non-veg', 'Non-veg']].filter(([v]) => diets.has(v))]
                 .map(([v, l]) => `<label class="chip"><input type="radio" name="diet" value="${v}"${v === '' ? ' checked' : ''}><span>${l}</span></label>`)
                 .join('')}
             </div>
-          </fieldset>
+          </fieldset>` : ''}
           <div class="f-field f-budget">
             <label for="f-max">Max pack price <output id="f-max-out" for="f-max">Any</output></label>
             <input id="f-max" name="max" type="range" min="0" max="${maxPrice}" step="10" value="${maxPrice}">
@@ -603,14 +603,42 @@ export function productPage(p, all) {
     return `<tr><th scope="row">${label}</th><td>${cell(v100)}</td><td>${cell(vS)}</td></tr>`;
   };
 
-  const buy = (p.stores || [])
-    .map((s) => {
+  // Amazon.in first when listed, as the filled button; other stores follow as outlined buttons.
+  const stores = [...(p.stores || [])].filter((s) => safeUrl(s.affiliate_url) || safeUrl(s.url)).sort((a, b) => (b.name === 'Amazon.in') - (a.name === 'Amazon.in'));
+  const storeText = (n) => (n === 'Brand site' ? 'the brand site' : n);
+  const otherStore = stores.find((s) => s.name !== p.price_store);
+  const stockFlags = flags.filter((f) => /out of stock|sold out/i.test(f));
+  const buyNotes = [
+    ...stockFlags,
+    otherStore && isNum(p.price_inr) ? `The price above was seen on ${storeText(p.price_store)}. The price on ${storeText(otherStore.name)} may differ.` : '',
+  ].filter(Boolean);
+  const buy = stores
+    .map((s, i) => {
       const href = safeUrl(s.affiliate_url) || safeUrl(s.url);
-      if (!href) return '';
-      return `<a class="btn btn-buy" href="${esc(href)}" target="_blank" rel="nofollow sponsored noopener">View on ${esc(s.name)} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>`;
+      return `<a class="btn${i === 0 ? ' btn-buy' : ''}" href="${esc(href)}" target="_blank" rel="nofollow sponsored noopener">View on ${esc(s.name)} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>`;
     })
-    .filter(Boolean)
     .join('');
+  // Phones only (see .buy-bar): price, where and when it was seen, and the main store button.
+  // Hidden while the buy buttons in the summary are on screen; without JS it stays visible.
+  const main = stores[0];
+  const barStock = main && main.name === 'Brand site' && stockFlags.length > 0;
+  const barNotes = [
+    main && main.name !== p.price_store ? 'Price may differ' : '',
+    barStock ? 'Out of stock when checked' : '',
+    main && safeUrl(main.affiliate_url) ? 'Affiliate link' : '',
+  ].filter(Boolean);
+  const buyBar = main && isNum(p.price_inr) ? `
+<aside class="buy-bar" id="buy-bar" aria-label="Price and store link">
+  <div class="bb-info">
+    <p class="bb-price"><b>${inrAuto(p.price_inr)}</b> on ${esc(storeText(p.price_store))}</p>
+    <p class="bb-meta">Seen ${fmtDate(p.price_date)}</p>
+  </div>
+  <div class="bb-act">
+    <a class="btn btn-buy" href="${esc(safeUrl(main.affiliate_url) || safeUrl(main.url))}" target="_blank" rel="nofollow sponsored noopener">View on ${esc(main.name)}<span class="sr-only"> (opens in a new tab)</span></a>
+    ${barNotes.length ? `<p class="bb-meta">${barNotes.join(' · ')}</p>` : ''}
+  </div>
+</aside>
+` : '';
   const storeNames = [...new Set([p.price_store, ...(p.stores || []).map((s) => s.name)].filter(Boolean))];
 
   const sameCat = sortBy(all.filter((x) => x.id !== p.id && x.category === p.category), 'inr');
@@ -632,12 +660,12 @@ export function productPage(p, all) {
   <section class="summary" aria-label="Key numbers and price">
     <div class="sum-metrics">
       <div class="sum-m">
-        <p class="sum-label">₹ per 10 g protein</p>
+        <p class="sum-label">₹ per 10 g protein <small>Lower = costs less</small></p>
         <p class="sum-num">${isNum(p.inr_per_10g_protein) ? src(priceUrl, inr(p.inr_per_10g_protein, 2), 'price listing') : DASH}</p>
         <p class="sum-calc">${isNum(p.inr_per_10g_protein) && isNum(p._total_protein_g) ? `${inrAuto(p.price_inr)} ÷ ${g(p._total_protein_g)} g protein in pack × 10` : 'Needs price and protein per pack'}</p>
       </div>
       <div class="sum-m">
-        <p class="sum-label">Protein per 100 kcal</p>
+        <p class="sum-label">Protein per 100 kcal <small>Higher = more protein</small></p>
         <p class="sum-num">${isNum(p.protein_per_100kcal) ? src(nutUrl, `${g(p.protein_per_100kcal)}<small> g</small>`, 'nutrition label') : DASH}</p>
         <p class="sum-calc">${isNum(p.protein_per_100kcal) ? `${g(protein)} g protein ÷ ${g(kcal)} kcal × 100, ${basisLabel}` : 'Needs both protein and energy values'}</p>
       </div>
@@ -646,6 +674,7 @@ export function productPage(p, all) {
       <p class="price-big">${isNum(p.price_inr) ? src(priceUrl, inrAuto(p.price_inr), 'price listing') : DASH}<small> pack price</small></p>
       <p class="price-meta">On <b>${esc(p.price_store)}</b>, ${fmtDate(p.price_date)}${isNum(p.mrp_inr) && p.mrp_inr !== p.price_inr ? ` · MRP ${src(priceUrl, inrAuto(p.mrp_inr), 'price listing')}` : ''}${isNum(p.units) && p.units > 1 && isNum(p.price_per_unit_inr) ? ` · ${inr(p.price_per_unit_inr, 2)} per unit` : ''}</p>
       ${buy ? `<div class="buy">${buy}</div>` : ''}
+      ${buyNotes.length ? `<p class="buy-note">${buyNotes.map(esc).join(' ')}</p>` : ''}
       <p class="price-fine">${esc(AFFILIATE_LINE)} <a href="/disclosure/">Disclosure</a>.</p>
       <p class="price-fine">Prices change often and vary by city and pincode. The ranking uses this price.</p>
     </div>
@@ -697,6 +726,7 @@ ${similar.length ? `<section class="similar wrap" aria-labelledby="sim-title">
   <h2 id="sim-title" class="section-title">Similar products</h2>
   <ul class="mini-grid">${similar.map(miniCard).join('')}</ul>
 </section>` : ''}
+${buyBar}
 `;
 }
 
@@ -744,7 +774,7 @@ function rankingQa(slug, list, generated) {
   return qa.slice(0, 5);
 }
 
-export function seoPage({ slug, title, h1, intro, products, explainer, metric = 'p100', generated = '' }) {
+export function seoPage({ slug, title, h1, intro, lede = intro, products, explainer, metric = 'p100', generated = '' }) {
   const primary = metric === 'inr' ? 'inr' : 'p100';
   const list = sortBy(products.filter(hasMetrics), primary);
 
@@ -753,7 +783,7 @@ export function seoPage({ slug, title, h1, intro, products, explainer, metric = 
 <article class="seo wrap">
   <header class="seo-head">
     <h1 class="page-title">${esc(h1)}</h1>
-    <p class="lede">${esc(intro)}</p>
+    <p class="lede">${esc(lede)}</p>
     <p class="page-meta">${list.length} product${list.length === 1 ? '' : 's'} · label values${generated ? ` · updated ${fmtDate(generated)}` : ''}</p>
   </header>
   ${productList(list, { sort: primary, limit: 10, caption: h1 })}

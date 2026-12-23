@@ -1,8 +1,18 @@
 /* ProteinOrNot.in client script. No dependencies. No forms collect data.
    Product lists (homepage, category and ranking pages): search, sort and filter the
-   server-rendered table; state lives in the URL. Filters open in a bottom sheet (<dialog>). */
+   server-rendered table; state lives in the URL. Filters open in a bottom sheet (<dialog>).
+   Product pages: hide the sticky buy bar while the buy buttons are visible. */
 (function () {
   'use strict';
+
+  /* ---------- product page: hide the sticky buy bar while the buy buttons in the summary are on screen */
+  var buyBar = document.getElementById('buy-bar');
+  var buyBox = document.querySelector('.sum-price .buy');
+  if (buyBar && buyBox && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (entries) {
+      buyBar.classList.toggle('is-off', entries[entries.length - 1].isIntersecting);
+    }).observe(buyBox);
+  }
 
   var dataEl = document.getElementById('data');
   var table = document.getElementById('rank-table');
@@ -64,7 +74,8 @@
     return {
       q: u.get('q') || '',
       cat: (u.get('cat') || '').split(',').filter(Boolean),
-      diet: u.get('diet') || '',
+      // Ignore a diet that has no filter on the page (old links, or lists with a single diet), so it can't hide everything.
+      diet: diets.some(function (d) { return d.value === u.get('diet'); }) ? u.get('diet') : '',
       max: isNum(max) && max > 0 && max < priceCeil ? max : null,
       store: u.get('store') || '',
       sort: SORTS[sort] ? sort : DEFAULT_SORT
